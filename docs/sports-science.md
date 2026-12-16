@@ -10,6 +10,12 @@ The optional matched-HR review splits the selected range into equal-length windo
 
 Potentially comparable sessions share the Garmin type and have usable distance, timer duration, climbing, mean HR and elapsed-time data. The tool flags distance or timer differences above 20% of the smaller value, climbing differences above 10 m/km, HR differences above 10 bpm, timer-versus-elapsed differences above 10 percentage points, and manual or unknown recording status. These flags and the matched-HR criteria are project heuristics. The athlete's workout objective, surface and environmental conditions are necessary for stronger comparisons.
 
+## Kilometer splits from FIT
+
+Use the FIT Record cumulative distance in meters. Interpolate each 1,000 m crossing between adjacent distance samples on the active clock. Timer start and stop events define that clock. If those events are missing or inconsistent, the tool uses elapsed time and labels the result. Long interpolation gaps are reported. The last partial interval uses its observed distance. At an exact kilometer, a stationary period after the crossing lies outside the splits. Pace is `1000 × split seconds / split meters`, in seconds per km.
+
+Mean pulse uses time-weighted linear interpolation between valid heart-rate readings from FIT Record messages. It uses pairs at most 15 wall-clock seconds apart that span no timer pause. Coverage is the share of the split's duration represented by those pairs. The average is withheld below 50% coverage. These thresholds are project choices. Heart rate recorded only in separate FIT HR messages is outside this calculation. A single recorded session with a usable distance origin and ordered timestamps is required. FIT recording intervals can be irregular. [Garmin FIT activity file](https://developer.garmin.com/fit/file-types/activity) · [Garmin timer examples](https://developer.garmin.com/fit/articles/cookbook/encoding_activity_files.html)
+
 ## Intensity and load
 
 When Garmin provides all five reported zone durations and their sum is positive, divide each by their sum. Report the total classified seconds. Report a timer-based unclassified gap only if the classified total fits inside the timer duration. Check that the athlete used the same zone scheme before pooling sessions. Mean HR does not identify time in each zone. Session classification by workout goal and time-in-zone are different analytical methods. [Seiler and Kjerland](https://pubmed.ncbi.nlm.nih.gov/16430681/)

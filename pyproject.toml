@@ -9,6 +9,7 @@ description = "Read-only personal Garmin analysis over Model Context Protocol"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+  "garmin-fit-sdk>=21.223.0",
   "httpx>=0.28.1,<1",
   "mcp>=2.3,<3",
   "pydantic>=2.12,<3",

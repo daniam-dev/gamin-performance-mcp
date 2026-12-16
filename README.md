@@ -43,6 +43,7 @@ Whether a client surfaces prompts or reads resources depends on that client. For
 | `get_athlete_context` | Optional local goals, training and preferences. Requires no key. |
 | `get_activities` | Paginated summaries with reported HR-zone time when present. Set `running_only=false` for all sports. |
 | `analyze_activity` | Session metrics and pace, with optional session-RPE load using athlete-supplied CR10. |
+| `get_activity_splits` | Kilometer splits from the original FIT, including pace, heart rate, pulse coverage and the last partial kilometer. |
 | `compare_activities` | Two to five sessions and flags for type, volume, climbing, mean HR and pauses. |
 | `get_running_review` | Weekly or monthly volume up to 366 dates, with an optional matched-HR comparison. |
 | `get_recovery_review` | Seven completed dates against the preceding 28 for sleep and overnight HRV, plus recent wellness. |
@@ -51,6 +52,7 @@ Whether a client surfaces prompts or reads resources depends on that client. For
 Prompts are `analyze_latest_run`, `review_running_progress` and `recommend_today_training`. Resources are `garmin://coaching`, `garmin://methodology` and `garmin://capabilities`.
 
 - «Analiza mi última carrera y dime qué podría mejorar».
+- «Dame los parciales de mi última carrera con ritmo y pulso por kilómetro».
 - «¿Voy más rápido a pulsaciones similares en rodajes de unos 8 km?».
 - «¿Qué entreno hoy si ayer hice fuerza de piernas?».
 
@@ -60,7 +62,7 @@ Copy `athlete.example.yaml` to `athlete.yaml` in the working directory. Edit you
 
 ## Privacy and troubleshooting
 
-The server keeps the bearer token in memory and requests data on demand. It returns selected metrics, timestamps, activity IDs, and local athlete context when requested. It drops route coordinates, activity titles and notes, device identifiers, Garmin profile identifiers and raw FIT files. A connected AI client may send results to the model provider and retain them in chat history. Review the Personal API terms shown during key creation and your client's processing and retention settings before sending personal records to a model provider. Garmin's public documentation establishes personal access to your own data. It does not settle third-party AI processing. [Garmin Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)
+The server keeps the bearer token in memory and requests data on demand. It returns selected metrics, timestamps, activity IDs, and local athlete context when requested. For splits it decodes the original FIT in memory and returns only the computed results. It drops route coordinates, activity titles and notes, device identifiers, and Garmin profile identifiers. A connected AI client may send results to the model provider and retain them in chat history. Review the Personal API terms shown during key creation and your client's processing and retention settings before sending personal records to a model provider. Garmin's public documentation establishes personal access to your own data. It does not settle third-party AI processing. [Garmin Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)
 
 To remove local configuration, stop the server, delete `.env` and the private athlete YAML and unset exported variables. Revoke the Garmin key in your account to invalidate associated tokens. Delete chat copies through the client if needed. The server has no local activity database.
 
@@ -68,6 +70,7 @@ To remove local configuration, stop the server, delete `.env` and the private at
 - `key_rejected` can indicate an invalid, expired or revoked key. Check Garmin Connect and update the local configuration before restarting.
 - `rate_limit` means Garmin asked the process to slow down. Wait or retry with a narrower range.
 - If a date range is sparse, check device sync and whether the device records that metric. A missing measurement is returned as `null`.
-- Daily wellness can substitute the minimum heart rate for resting heart rate. The output labels that ambiguity. Cardiac drift, raw files and Garmin VO₂max trends are outside the current toolset.
+- `fit_unavailable` means Garmin had no original FIT to analyze or the original file was another format. The splits tool requires a single-session FIT with timestamped distance. A low pulse coverage can leave a split's average heart rate empty.
+- Daily wellness can substitute the minimum heart rate for resting heart rate. The output labels that ambiguity. Cardiac drift and Garmin VO₂max trends are outside the current toolset.
 
 See [API capabilities](docs/garmin-capabilities.md), [architecture](docs/architecture.md), [sports science](docs/sports-science.md) and [validation status](docs/roadmap.md).

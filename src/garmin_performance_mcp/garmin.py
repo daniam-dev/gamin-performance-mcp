@@ -19,6 +19,7 @@ BASE_URL = "https://personal.connectapi.garmin.com"
 TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 ACTIVITIES_PATH = "/activitylist-service/activities/search/activities"
 ACTIVITY_PATH = "/activity-service/activity/{activity_id}"
+ACTIVITY_FILE_PATH = "/download-service/files/activity/{activity_id}"
 SLEEP_PATH = "/sleep-service/sleep/dailySleepSummariesByDate"
 HRV_PATH = "/hrv-service/hrv/daily/{start}/{end}"
 DAILY_PATH = "/usersummary-service/v2/dailysummaries"
@@ -91,6 +92,7 @@ class GarminClient:
         *,
         accept: str = "application/json",
         params: dict[str, Any] | None = None,
+        raw: bool = False,
     ) -> httpx.Response:
         for attempt in range(3):
             cooldown = self._retry_at - self._clock()
@@ -100,6 +102,9 @@ class GarminClient:
                 )
             delay = 0.25 * 2**attempt
             try:
+                headers = {"Authorization": authorization, "Accept": accept}
+                if raw:
+                    headers["Accept-Encoding"] = "identity"
                 # The only callers use fixed HTTPS paths. A redirect never receives credentials.
                 async with (
                     asyncio.timeout(20),
@@ -108,13 +113,23 @@ class GarminClient:
                         BASE_URL + path,
                         params=params,
                         follow_redirects=False,
-                        headers={"Authorization": authorization, "Accept": accept},
+                        headers=headers,
                     ) as streamed,
                 ):
                     body = bytearray()
                     if streamed.status_code == 200:
                         max_bytes = 16_384 if path == TOKEN_PATH else 8 * 1024 * 1024
-                        async for chunk in streamed.aiter_bytes(chunk_size=16_384):
+                        encoding = streamed.headers.get("Content-Encoding", "identity")
+                        if raw and encoding.strip().lower() != "identity":
+                            raise GarminError(
+                                "invalid_response", "Garmin used unexpected archive encoding."
+                            )
+                        chunks = (
+                            streamed.aiter_raw(chunk_size=16_384)
+                            if raw and not streamed.is_stream_consumed
+                            else streamed.aiter_bytes(chunk_size=16_384)
+                        )
+                        async for chunk in chunks:
                             body.extend(chunk)
                             if len(body) > max_bytes:
                                 raise GarminError(
@@ -185,23 +200,50 @@ class GarminClient:
                 "unsupported", "This Garmin endpoint is outside the read-only allowlist."
             )
 
+        response = await self._read(path, params=params)
+        if response.status_code == 204:
+            return None
+        try:
+            payload = response.json()
+            if payload is None:
+                raise ValueError
+            return payload
+        except (ValueError, RecursionError):
+            raise GarminError("invalid_response", "Garmin returned invalid JSON.") from None
+
+    async def download_activity_file(self, activity_id: int) -> bytes:
+        if type(activity_id) is not int or not 1 <= activity_id <= 2**63 - 1:
+            raise GarminError("invalid_input", "Use a valid Garmin activity ID.")
+        response = await self._read(
+            ACTIVITY_FILE_PATH.format(activity_id=activity_id),
+            accept="application/zip, application/x-zip-compressed, application/octet-stream",
+            raw=True,
+        )
+        if response.status_code == 204 or not response.content:
+            raise GarminError("fit_unavailable", "Garmin has no original file for this activity.")
+        return response.content
+
+    async def _read(
+        self,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        accept: str = "application/json",
+        raw: bool = False,
+    ) -> httpx.Response:
         token = await self._access_token()
-        response = await self._request("GET", path, f"Bearer {token}", params=params)
+        response = await self._request(
+            "GET", path, f"Bearer {token}", accept=accept, params=params, raw=raw
+        )
         if response.status_code == 401:
             token = await self._access_token(rejected=token)
-            response = await self._request("GET", path, f"Bearer {token}", params=params)
+            response = await self._request(
+                "GET", path, f"Bearer {token}", accept=accept, params=params, raw=raw
+            )
 
         match response.status_code:
-            case 200:
-                try:
-                    payload = response.json()
-                    if payload is None:
-                        raise ValueError
-                    return payload
-                except ValueError:
-                    raise GarminError("invalid_response", "Garmin returned invalid JSON.") from None
-            case 204:
-                return None
+            case 200 | 204:
+                return response
             case 401:
                 raise GarminError("token_rejected", "Garmin rejected the renewed access token.")
             case 403:

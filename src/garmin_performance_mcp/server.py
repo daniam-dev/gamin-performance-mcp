@@ -21,6 +21,7 @@ from .analytics import ZoneDistribution, comparison_notes, zone_distribution
 from .coaching import CAPABILITIES, COACHING, METHODS
 from .config import AthleteContext, ConfigError, api_key, athlete_context
 from .data import activity_detail, activity_page, configured_zones, validate_range
+from .fit_splits import FitError, KilometerSplits, decode_activity, kilometer_splits
 from .garmin import ZONES_PATH, GarminClient, GarminError, create_http_client
 from .models import ActivityPage, HeartRateZones, Session
 from .service import (
@@ -192,6 +193,24 @@ async def analyze_activity(
         user_cr10_effort=user_cr10_effort,
         session_rpe_arbitrary_units=load,
     )
+
+
+@server.tool(annotations=READ_ONLY)
+async def get_activity_splits(ctx: Context, activity_id: ActivityId) -> KilometerSplits:
+    """Calculate kilometer splits from an activity's original Garmin FIT file.
+
+    Returns pace, duration, observed heart rate and coverage, including the last partial kilometer.
+    """
+    client = client_for(ctx)
+    try:
+        content = await client.download_activity_file(activity_id)
+        retrieved_at = client.retrieved_at()
+        messages = await asyncio.to_thread(decode_activity, content)
+        return await asyncio.to_thread(kilometer_splits, messages, activity_id, retrieved_at)
+    except GarminError as exc:
+        raise as_tool_error(exc) from None
+    except FitError as exc:
+        raise ToolError(f"{exc.code}: {exc}") from None
 
 
 @server.tool(annotations=READ_ONLY)

@@ -9,6 +9,8 @@ pauses and sensors. Keep interval sessions, treadmill, trails and easy outdoor r
 unless the comparison explicitly calls for those differences. Speed per heartbeat is a field
 proxy. Garmin VO2max and thresholds are estimates. Average HR cannot reconstruct zone time or
 cardiac drift.
+Use get_activity_splits for pace or pulse by kilometer. Present pace in minutes and seconds
+per kilometer. Explain the time basis and pulse coverage. Credit Garmin near results from its data.
 
 For daily training, consider recent volume and hard running, lower-body strength work, sleep,
 overnight HRV, soreness, subjective fatigue, goals and time available. One reading or a Garmin
@@ -29,13 +31,17 @@ Recovery compares 7 completed dates with the preceding 28. Sleep and HRV summari
 4 and 14 observations respectively to report median changes. Garmin daily restingValue can
 fall back to the daily minimum, so its series does not yield a resting-HR change estimate.
 Zone percentages are computed only when all five published durations are present.
+Kilometer splits use recorded FIT distance and interpolate crossings over the active timer.
+Pace uses elapsed time if timer events are unusable. Mean HR is time-weighted and withheld
+where coverage is below 50%. The final distance can be a partial kilometer.
 See docs/sports-science.md for formulas and references.
 """
 
 CAPABILITIES = """Garmin Personal API documents activity search/detail, sleep and overnight HRV,
 daily wellness and configured heart-rate zones. The tools expose selected fields from those
-endpoints, with no GPS coordinates, activity titles, profiles or raw payloads. Garmin also
-documents VO2max estimates and original file download. These are currently outside tool scope.
+endpoints, with no GPS coordinates, activity titles, profiles or raw payloads. The original
+FIT file is decoded locally for requested kilometer splits. Garmin documents VO2max estimates
+outside the current tool scope.
 Dedicated recovery time and Training Readiness endpoints are undocumented in the public Swagger.
 See docs/garmin-capabilities.md for scope, limits and verification status.
 """
