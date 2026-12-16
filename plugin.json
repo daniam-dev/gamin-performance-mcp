@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "garmin-performance-mcp",
+  "version": "0.1.0",
+  "description": "Review Garmin activities and plan training from a local read-only MCP server.",
+  "repository": "https://github.com/daniam-dev/gamin-performance-mcp",
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "onboardingSkill": "./skills/garmin-training/SKILL.md",
+      "interface": {
+        "displayName": "Garmin Performance MCP",
+        "shortDescription": "Review Garmin training data with a local MCP server.",
+        "capabilities": ["Read"],
+        "category": "Productivity",
+        "defaultPrompt": ["Set up Garmin Performance for my training."]
+      }
+    }
+  }
+}

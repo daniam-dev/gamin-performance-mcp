@@ -9,6 +9,7 @@ from mcp import Client, StdioServerParameters
 def test_stdio_tools_resources_prompts_and_errors(monkeypatch, tmp_path, mode):
     monkeypatch.delenv("GARMIN_API_KEY", raising=False)
     monkeypatch.delenv("GARMIN_ATHLETE_FILE", raising=False)
+    monkeypatch.delenv("GARMIN_CONFIG_DIR", raising=False)
 
     async def run():
         params = StdioServerParameters(

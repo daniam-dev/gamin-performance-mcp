@@ -2,7 +2,20 @@
 
 Read Garmin activities and wellness data through a local MCP server. Python calculates training volume, pace, comparable-effort trends and recovery baselines. Codex or another MCP client interprets the results. The server uses the official Garmin Personal API. The MCP client supplies the AI model.
 
-## Install and check the connection
+## Install in local Codex
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and make sure `uv --version` works on the `PATH` used to start Codex. Add the repository's marketplace and install the plugin in Codex desktop or the CLI.
+
+```sh
+codex plugin marketplace add daniam-dev/gamin-performance-mcp
+codex plugin add garmin-performance-mcp@garmin-performance
+```
+
+Open a new **local** chat and ask Codex to set up Garmin Performance. The setup skill can check that the server starts before you connect Garmin. Create your own [Garmin Personal API key](https://connect.garmin.com/app/settings/personalApiToken), then put only the key on one line in `~/.garmin-performance-mcp/garmin-api-key` using a local editor. In Windows File Explorer, open `%USERPROFILE%` to find or create `.garmin-performance-mcp`. Start a new local chat after adding or replacing the key so the server reads it.
+
+The installed plugin starts the server over `stdio`. Its files come from a clean Git clone of `main`. Review the source before installation and use `codex plugin marketplace upgrade garmin-performance` to refresh it. The local key and athlete profile are stored in your home directory outside the plugin cache. If you also use the checkout setup, select the installed plugin's Garmin training skill for its home profile. If Codex cannot write there, open `~/.garmin-performance-mcp` as the local workspace for setup.
+
+## Run from a checkout
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use Python 3.11 or later. Open a shell in the repository.
 
@@ -58,7 +71,7 @@ Prompts are `analyze_latest_run`, `review_running_progress` and `recommend_today
 
 ## Athlete profile
 
-Start a local Codex chat in the checkout used by the MCP server and ask for personalized training advice. Codex reads the profile through `get_athlete_context` and asks for planning details it still needs. It saves the goals and usual schedule you provide in a private `athlete.yaml` file ignored by Git. A new checkout starts without a profile, and the MCP reads the file again each time it retrieves athlete context.
+Start a local Codex chat and ask for personalized training advice. Codex reads the profile through `get_athlete_context` and asks for any planning details it still needs. The installed plugin saves the goals and usual schedule you provide in `~/.garmin-performance-mcp/athlete.yaml`. When you run from a checkout, the profile is `athlete.yaml` in the server's working directory and Git ignores it. The profile starts empty, and the MCP rereads it on each call.
 
 All profile sections are optional.
 
@@ -66,15 +79,15 @@ All profile sections are optional.
 - `training` can contain `running_sessions_per_week` and `strength_sessions_per_week` as counts, `preferred_training_days` as a list, and `availability` and `experience` as text. Use `preferences` for constraints such as a minimum number of weekly sessions.
 - `athlete` can contain `timezone`, `preferred_language` and `units`. The defaults are UTC, Spanish and metric units. The timezone sets date defaults and fills missing activity-local time when Garmin supplies a UTC timestamp.
 
-If you use another MCP client, you can create `athlete.yaml` in the server's working directory. To use a different file, set `GARMIN_ATHLETE_FILE` to its absolute path. Codex's onboarding uses the local checkout and its project instructions.
+For a manual setup, `GARMIN_CONFIG_DIR` selects a directory containing `garmin-api-key` and `athlete.yaml`. `GARMIN_API_KEY` supplied to the server takes precedence over the key file. `GARMIN_ATHLETE_FILE` selects an explicit profile path. To reuse a checkout profile in the plugin, copy `athlete.yaml` into the home configuration directory through your local file manager.
 
 ## Privacy and troubleshooting
 
 The server keeps the bearer token in memory and requests data on demand. It returns selected metrics, timestamps, activity IDs, and local athlete context when requested. For splits it decodes the original FIT in memory and returns only the computed results. It drops route coordinates, activity titles and notes, device identifiers, and Garmin profile identifiers. A connected AI client may send results to the model provider and retain them in chat history. Review the Personal API terms shown during key creation and your client's processing and retention settings before sending personal records to a model provider. Garmin's public documentation establishes personal access to your own data. It does not settle third-party AI processing. [Garmin Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)
 
-To remove local configuration, stop the server, delete `.env` and the private athlete YAML and unset exported variables. Revoke the Garmin key in your account to invalidate associated tokens. Delete chat copies through the client if needed. The server has no local activity database.
+To remove local configuration, stop the server and remove the saved key and athlete profile from the configuration location you use. Unset any exported variables. Revoke the Garmin key in your account to invalidate associated tokens. Delete chat copies through the client if needed. The server has no local activity database.
 
-- `missing_key` means the process lacks `GARMIN_API_KEY`. Check the working directory and how you launched the server.
+- `missing_key` means the process has no key. Check `garmin-api-key` for a plugin install or the `GARMIN_API_KEY` environment variable for a checkout.
 - `key_rejected` can indicate an invalid, expired or revoked key. Check Garmin Connect and update the local configuration before restarting.
 - `rate_limit` means Garmin asked the process to slow down. Wait or retry with a narrower range.
 - If a date range is sparse, check device sync and whether the device records that metric. A missing measurement is returned as `null`.

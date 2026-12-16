@@ -4,6 +4,7 @@
 
 - Official Personal API key exchange, automatic token renewal, bounded auth and GET requests.
 - Local stdio tools for activities, running progress, recovery and heart-rate zone settings.
+- A repository marketplace for installing the local Codex plugin, with user configuration stored outside the package.
 - On-demand original FIT decoding for kilometer pace, heart rate and measurement coverage.
 - Coaching prompts, a methodology resource and a local athlete profile that Codex fills during coaching chats.
 - Public Garmin capability mapping, scientific methods and project agents for review.
@@ -14,8 +15,12 @@ Automated tests use synthetic Garmin responses to cover authentication, retries,
 
 On 2026-12-16, a write-enabled local Codex CLI 0.171.0 chat on Windows used GPT-6.2 Sol and the stdio MCP to read an empty profile, save synthetic coaching details, and read them back in the same chat.
 
+On 2026-12-16, Windows Codex CLI 0.171.0 and 0.178.0-alpha.5 installed the plugin from a synthetic Git source. App Server discovered nine tools in the local environment over stdio, read an empty profile, and reloaded a synthetic profile saved outside the cache. Ignored files in the source checkout stayed out of the installed package.
+
 On 2026-12-16, an authenticated account verified the activity smoke command, activity detail and the original FIT download. The Python SDK stdio client called `get_activity_splits` and returned full and partial kilometer splits with timer-based pace and recorded pulse for one real run. Account-specific recovery coverage remains to be verified.
 
 ## Deferred
+
+An authenticated Streamable HTTP entry point and client-specific mobile verification are described in [architecture](architecture.md#future-remote-transport).
 
 Chronological lap export, pace stability and heart-rate drift need trustworthy sample timing, pauses and workload context. Garmin historical VO₂max is documented but needs a live schema check before exposing its estimate series. Strict resting-HR trends would need a separate per-date endpoint and additional requests. Multi-session intensity aggregation needs evidence that zone definitions were stable over the selected sessions. Device inventories, Training Readiness and recovery time have no public Personal API contract identified for this version.

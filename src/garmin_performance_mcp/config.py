@@ -51,8 +51,23 @@ class ConfigError(Exception):
     pass
 
 
+def config_dir() -> Path:
+    return Path(os.environ.get("GARMIN_CONFIG_DIR") or ".").expanduser()
+
+
 def api_key() -> SecretStr | None:
     key = os.environ.get("GARMIN_API_KEY", "").strip()
+    if not key and os.environ.get("GARMIN_CONFIG_DIR"):
+        try:
+            with (config_dir() / "garmin-api-key").open("rb") as stream:
+                content = stream.read(4097)
+            if len(content) > 4096:
+                raise ConfigError("The local Garmin key file exceeds 4 KiB.")
+            key = content.decode("ascii").strip()
+        except FileNotFoundError:
+            return None
+        except (OSError, RuntimeError, ValueError):
+            raise ConfigError("Check the local Garmin key file.") from None
     if not key:
         return None
     if not key.isascii() or any(not 33 <= ord(char) <= 126 for char in key):
@@ -62,8 +77,8 @@ def api_key() -> SecretStr | None:
 
 def athlete_context() -> AthleteContext:
     configured = os.environ.get("GARMIN_ATHLETE_FILE")
-    path = Path(configured).expanduser() if configured else Path("athlete.yaml")
     try:
+        path = Path(configured).expanduser() if configured else config_dir() / "athlete.yaml"
         with path.open("rb") as stream:
             content = stream.read(16_385)
         if len(content) > 16_384:
@@ -74,5 +89,12 @@ def athlete_context() -> AthleteContext:
         if not configured:
             return AthleteContext()
         raise ConfigError("GARMIN_ATHLETE_FILE could not be found.") from None
-    except (OSError, ValueError, ZoneInfoNotFoundError, ValidationError, yaml.YAMLError):
+    except (
+        OSError,
+        RuntimeError,
+        ValueError,
+        ZoneInfoNotFoundError,
+        ValidationError,
+        yaml.YAMLError,
+    ):
         raise ConfigError("Check the athlete YAML against the README profile fields.") from None

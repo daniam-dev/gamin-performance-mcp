@@ -16,3 +16,13 @@ Transient failures permit at most three attempts. Each attempt has connection an
 Activities are fetched on demand. A list call returns a page and a raw-record offset. Historical analysis reads at most 20 pages of 50 records, deduplicates by activity ID and marks incomplete or invalid data. Because Garmin uses offset pagination, activities added or edited during a scan can affect results. Garmin's local activity dates govern querying and aggregation. A source UTC timestamp and known IANA timezone are preserved when supplied or when a local fallback is applied. Recovery uses Garmin's wellness calendar dates.
 
 The local process has no activity or wellness cache and ships no HTTP server. FIT downloads and decoded records stay in memory while the tool calculates the splits. The response omits the archive, original records and coordinates. Clients receive compact projections, including health measurements and activity timestamps. Any transmission beyond the local MCP process is controlled by the connected client. Garmin documentation, tests with synthetic HTTP, local MCP negotiation and authenticated live checks are separate verification steps.
+
+## Marketplace installation
+
+The marketplace resolves the plugin from a clean Git clone. Codex starts the packaged Python project with `uv` using the pinned dependency lock. The launcher selects `~/.garmin-performance-mcp` for the key and athlete profile so updates can replace the cached package without touching those files. The checkout launcher uses its working directory and explicit environment variables. Both paths use the same local `stdio` entry point.
+
+## Future remote transport
+
+A remote adapter can reuse normalization, calculations and tool schemas over Streamable HTTP. Resolve the Garmin client, token cache and athlete profile from the authenticated account for each request. The current process-wide credential and local profile directory belong to the desktop entry point. Remote deployment would require HTTPS, MCP authorization, per-account isolation and verification of Garmin's terms for the intended use. [MCP authorization](https://py.sdk.modelcontextprotocol.io/run/authorization/) · [Garmin access tiers](https://developer.garmin.com/gc-developer-program/overview/)
+
+Check setup and tool calls separately in ChatGPT, Claude and other target clients, including the mobile apps and account tiers the deployment is meant to support. Each client controls who may add a custom connector and where its tools are available. [ChatGPT custom MCP servers](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [Claude remote connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
