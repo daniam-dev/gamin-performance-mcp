@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+athlete.yaml
+athlete.local.*
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
+*.fit
+*.sqlite*

@@ -1,0 +1,12 @@
+athlete:
+  timezone: Europe/Madrid
+  preferred_language: es
+  units: metric
+goals:
+  - improve 5 km performance
+training:
+  running_sessions_per_week: 3
+  strength_sessions_per_week: 2
+  preferred_training_days: [Tuesday, Thursday, Sunday]
+preferences:
+  - Keep the longest run on the weekend

@@ -1,0 +1,346 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
+
+from mcp.server import MCPServer
+from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
+from pydantic import BaseModel, Field, ValidationError
+
+from .analytics import ZoneDistribution, comparison_notes, zone_distribution
+from .coaching import CAPABILITIES, COACHING, METHODS
+from .config import AthleteContext, ConfigError, api_key, athlete_context
+from .data import activity_detail, activity_page, configured_zones, validate_range
+from .garmin import ZONES_PATH, GarminClient, GarminError, create_http_client
+from .models import ActivityPage, HeartRateZones, Session
+from .service import (
+    COMPARISON_LIMITS,
+    RecoveryReview,
+    RunningReview,
+    recovery_review,
+    running_review,
+)
+
+READ_ONLY = ToolAnnotations(
+    read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True
+)
+ActivityId = Annotated[int, Field(ge=1, le=2**63 - 1)]
+CalendarDate = Annotated[date, Field(ge=date(1970, 1, 1), le=date(2100, 12, 31))]
+Subtype = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+HeartRate = Annotated[int, Field(ge=40, le=250)]
+Rpe = Annotated[float, Field(ge=0, le=10, allow_inf_nan=False)]
+
+
+@dataclass
+class State:
+    client: GarminClient | None
+    key_error: str | None
+
+
+class Capabilities(BaseModel):
+    verification: str = "Documented in Garmin's public API"
+    documentation: str = "https://developer.garmin.com/gc-developer-program/personal/swagger-docs"
+    summary: str = CAPABILITIES
+
+
+class ActivityList(ActivityPage):
+    heart_rate_distribution_by_activity: dict[str, ZoneDistribution]
+
+
+class SessionAnalysis(Session):
+    user_cr10_effort: float | None = None
+    session_rpe_arbitrary_units: float | None = None
+
+
+class SessionComparison(BaseModel):
+    sessions: list[Session]
+    potential_match: bool
+    comparability_issues: list[str]
+    limitations: str = COMPARISON_LIMITS
+
+
+class ZoneReport(BaseModel):
+    source: str = ZONES_PATH
+    retrieved_at_utc: datetime
+    zones: list[HeartRateZones]
+    interpretation: str = "Garmin configured settings. Max and threshold may be estimates."
+
+
+@asynccontextmanager
+async def lifespan(_: MCPServer) -> AsyncIterator[State]:
+    async with create_http_client() as http:
+        try:
+            key = api_key()
+        except ConfigError as exc:
+            yield State(client=None, key_error=str(exc))
+        else:
+            yield State(client=GarminClient(http, key), key_error=None)
+
+
+class GarminMCPServer(MCPServer[State]):
+    async def call_tool(self, name, arguments, context=None):
+        try:
+            return await super().call_tool(name, arguments, context)
+        except ToolError as exc:
+            if isinstance(exc.__cause__, ValidationError):
+                raise ToolError(
+                    "invalid_input: Check the tool argument types and ranges."
+                ) from None
+            raise
+
+
+server = GarminMCPServer("Garmin Performance MCP", instructions=COACHING, lifespan=lifespan)
+
+
+def client_for(ctx: Context) -> GarminClient:
+    state: State = ctx.request_context.lifespan_context
+    if state.client is None:
+        raise ToolError(f"invalid_config: {state.key_error}")
+    return state.client
+
+
+def context_for_tool() -> AthleteContext:
+    try:
+        return athlete_context()
+    except ConfigError as exc:
+        raise ToolError(f"invalid_config: {exc}") from None
+
+
+def as_tool_error(exc: GarminError) -> ToolError:
+    return ToolError(f"{exc.code}: {exc}")
+
+
+def local_today(zone: ZoneInfo) -> date:
+    return datetime.now(UTC).astimezone(zone).date()
+
+
+@server.tool(annotations=READ_ONLY)
+def get_data_capabilities() -> Capabilities:
+    """Describe supported Garmin fields and verification status without accessing the account."""
+    return Capabilities()
+
+
+@server.tool(annotations=READ_ONLY)
+def get_athlete_context() -> AthleteContext:
+    """Read optional local goals, training context and preferences supplied by the athlete."""
+    return context_for_tool()
+
+
+@server.tool(annotations=READ_ONLY)
+async def get_activities(
+    ctx: Context,
+    start: CalendarDate | None = None,
+    end: CalendarDate | None = None,
+    running_only: bool = True,
+    running_subtype: Subtype | None = None,
+    limit: Annotated[int, Field(ge=1, le=30)] = 10,
+    offset: Annotated[int, Field(ge=0, le=10_000)] = 0,
+) -> ActivityList:
+    """List compact activity summaries. Defaults to the latest 28 local dates and running."""
+    zone = ZoneInfo(context_for_tool().athlete.timezone)
+    end = end or local_today(zone)
+    start = start or end - timedelta(days=27)
+    try:
+        page = await activity_page(
+            client_for(ctx),
+            validate_range(start, end),
+            zone,
+            running_only=running_only or running_subtype is not None,
+            subtype=running_subtype,
+            offset=offset,
+            limit=limit,
+        )
+    except GarminError as exc:
+        raise as_tool_error(exc) from None
+    distributions = {
+        str(activity.activity_id): dist
+        for activity in page.activities
+        if (dist := zone_distribution(activity)) is not None
+    }
+    return ActivityList(**page.model_dump(), heart_rate_distribution_by_activity=distributions)
+
+
+@server.tool(annotations=READ_ONLY)
+async def analyze_activity(
+    ctx: Context, activity_id: ActivityId, user_cr10_effort: Rpe | None = None
+) -> SessionAnalysis:
+    """Analyze one activity. Use the list tool for reported time in zones by date or subtype.
+
+    Optionally supply the athlete's own whole-session CR10 effort for a session-RPE calculation.
+    """
+    zone = ZoneInfo(context_for_tool().athlete.timezone)
+    try:
+        session = await activity_detail(client_for(ctx), activity_id, zone)
+    except GarminError as exc:
+        raise as_tool_error(exc) from None
+    activity = session.activity
+    load = None
+    if user_cr10_effort is not None and activity.elapsed_seconds:
+        load = user_cr10_effort * activity.elapsed_seconds / 60
+    return SessionAnalysis(
+        **session.model_dump(),
+        user_cr10_effort=user_cr10_effort,
+        session_rpe_arbitrary_units=load,
+    )
+
+
+@server.tool(annotations=READ_ONLY)
+async def compare_activities(
+    ctx: Context, activity_ids: Annotated[list[ActivityId], Field(min_length=2, max_length=5)]
+) -> SessionComparison:
+    """Compare sessions and flag differences in subtype, duration, distance and climbing."""
+    if len(set(activity_ids)) != len(activity_ids):
+        raise ToolError("invalid_input: Supply distinct activity IDs.")
+    zone = ZoneInfo(context_for_tool().athlete.timezone)
+    client = client_for(ctx)
+    try:
+        sessions = [
+            await activity_detail(client, activity_id, zone) for activity_id in activity_ids
+        ]
+    except GarminError as exc:
+        raise as_tool_error(exc) from None
+    issues = comparison_notes([session.activity for session in sessions])
+    return SessionComparison(
+        sessions=sessions, potential_match=not issues, comparability_issues=issues
+    )
+
+
+@server.tool(annotations=READ_ONLY)
+async def get_running_review(
+    ctx: Context,
+    start: CalendarDate,
+    end: CalendarDate,
+    granularity: Literal["week", "month"] = "week",
+    running_subtype: Subtype | None = None,
+    target_avg_hr_bpm: HeartRate | None = None,
+    target_distance_km: Annotated[float, Field(gt=0, le=500)] | None = None,
+) -> RunningReview:
+    """Summarize running volume and pace. Supply a running subtype and target mean HR for trends."""
+    zone = ZoneInfo(context_for_tool().athlete.timezone)
+    if end >= local_today(zone):
+        raise ToolError("invalid_input: End the running review on a completed calendar date.")
+    if target_avg_hr_bpm is not None and running_subtype is None:
+        raise ToolError("invalid_input: Provide a Garmin running subtype for matched-HR analysis.")
+    if target_distance_km is not None and target_avg_hr_bpm is None:
+        raise ToolError("invalid_input: Target distance applies only to matched-HR analysis.")
+    if target_avg_hr_bpm is not None and (end - start).days < 1:
+        raise ToolError("invalid_input: Matched-HR analysis needs at least two dates.")
+    try:
+        return await running_review(
+            client_for(ctx),
+            validate_range(start, end),
+            zone,
+            granularity,
+            running_subtype,
+            target_avg_hr_bpm,
+            target_distance_km,
+        )
+    except GarminError as exc:
+        raise as_tool_error(exc) from None
+
+
+@server.tool(annotations=READ_ONLY)
+async def get_recovery_review(ctx: Context, end: CalendarDate | None = None) -> RecoveryReview:
+    """Compare seven completed dates of sleep and overnight HRV with the preceding 28 dates."""
+    zone = ZoneInfo(context_for_tool().athlete.timezone)
+    yesterday = local_today(zone) - timedelta(days=1)
+    if end is not None and end > yesterday:
+        raise ToolError("invalid_input: Use a completed calendar date.")
+    try:
+        return await recovery_review(client_for(ctx), end or yesterday)
+    except GarminError as exc:
+        raise as_tool_error(exc) from None
+
+
+@server.tool(annotations=READ_ONLY)
+async def get_heart_rate_zones(ctx: Context) -> ZoneReport:
+    """Return sport-specific heart-rate zones configured in Garmin, excluding generated defaults."""
+    client = client_for(ctx)
+    try:
+        zones = await configured_zones(client)
+    except GarminError as exc:
+        raise as_tool_error(exc) from None
+    return ZoneReport(retrieved_at_utc=client.retrieved_at(), zones=zones)
+
+
+@server.resource("garmin://capabilities", mime_type="text/markdown")
+def capabilities_resource() -> str:
+    return CAPABILITIES
+
+
+@server.resource("garmin://methodology", mime_type="text/markdown")
+def methodology_resource() -> str:
+    return METHODS
+
+
+@server.resource("garmin://coaching", mime_type="text/markdown")
+def coaching_resource() -> str:
+    return COACHING
+
+
+@server.prompt()
+def analyze_latest_run() -> str:
+    return (
+        "Find my latest Garmin run and analyze the session. Explain data coverage, "
+        "what went well and one thing to work on.\n\n" + COACHING
+    )
+
+
+@server.prompt()
+def review_running_progress() -> str:
+    return (
+        "Review my running over the last eight completed weeks. Compare similar sessions "
+        "at comparable effort where possible.\n\n" + COACHING
+    )
+
+
+@server.prompt()
+def recommend_today_training() -> str:
+    return (
+        "Review my recent training, recovery and local athlete context. Suggest a session "
+        "for today and explain your reasoning.\n\n" + COACHING
+    )
+
+
+async def smoke() -> None:
+    zone = ZoneInfo("UTC")
+    today = local_today(zone)
+    async with create_http_client() as http:
+        client = GarminClient(http, api_key())
+        await activity_page(
+            client,
+            validate_range(today - timedelta(days=27), today),
+            zone,
+            running_only=True,
+            limit=1,
+        )
+    print("Garmin accepted authentication and a read-only activity search.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Garmin Performance MCP on stdio")
+    parser.add_argument("--smoke", action="store_true", help="Run one live read-only Garmin check.")
+    args = parser.parse_args()
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+    if args.smoke:
+        try:
+            asyncio.run(smoke())
+        except GarminError as exc:
+            print(f"{exc.code}: {exc}", file=sys.stderr)
+            raise SystemExit(1) from None
+        except ConfigError as exc:
+            print(f"invalid_config: {exc}", file=sys.stderr)
+            raise SystemExit(1) from None
+    else:
+        server.run(transport="stdio")

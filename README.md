@@ -1,0 +1,73 @@
+# Garmin Performance MCP
+
+Read Garmin activities and wellness data through a local MCP server. Python calculates training volume, pace, comparable-effort trends and recovery baselines. Codex or another MCP client interprets the results. The server uses the official Garmin Personal API. The MCP client supplies the AI model.
+
+## Install and check the connection
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use Python 3.11 or later. Open a shell in the repository.
+
+```sh
+uv sync --locked
+uv run --locked pytest
+```
+
+1. Open [Garmin Personal API Keys](https://connect.garmin.com/app/settings/personalApiToken) while signed in. Review the terms shown there, create a key, and save it locally. Garmin displays it once.
+2. Copy `.env.example` to `.env`. Set `GARMIN_API_KEY` in a local editor. Keep the file private and out of Git. You can also supply the key through the process environment.
+3. Run the read-only check below. It exchanges the key and asks Garmin for at most one running activity from the last 28 dates. It prints a status message and discards the response data.
+
+```sh
+uv run --locked --env-file .env garmin-performance-mcp --smoke
+```
+
+Omit `--env-file .env` if you already exported the variable. An accepted empty search still proves the authenticated endpoint works.
+
+## Connect an MCP client
+
+Run `uv run --locked --env-file .env garmin-performance-mcp` to start the server over `stdio`. For Codex, merge this section into its MCP configuration. Set `cwd` to your absolute repository path and set `command` to the absolute path to `uv` if Codex cannot locate it.
+
+```toml
+[mcp_servers.garmin_performance]
+command = "uv"
+args = ["run", "--locked", "--env-file", ".env", "garmin-performance-mcp"]
+cwd = "C:/path/to/garmin-performance-mcp"
+tool_timeout_sec = 120
+```
+
+If Codex itself inherits `GARMIN_API_KEY`, remove the two `--env-file` arguments and add `env_vars = ["GARMIN_API_KEY"]`. Open a new Codex session after changing the configuration. In other clients, create a local **stdio** server using the same command, arguments and working directory. Some hosts only support remote MCP. [Codex MCP setup](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+
+Whether a client surfaces prompts or reads resources depends on that client. For a tool-only client, reference [coaching-instructions.md](docs/coaching-instructions.md) in the assistant's project instructions. Natural-language questions can call tools without naming a prompt.
+
+| Tool | Result |
+| --- | --- |
+| `get_data_capabilities` | Supported fields and documentation status. Requires no key. |
+| `get_athlete_context` | Optional local goals, training and preferences. Requires no key. |
+| `get_activities` | Paginated summaries with reported HR-zone time when present. Set `running_only=false` for all sports. |
+| `analyze_activity` | Session metrics and pace, with optional session-RPE load using athlete-supplied CR10. |
+| `compare_activities` | Two to five sessions and flags for type, volume, climbing, mean HR and pauses. |
+| `get_running_review` | Weekly or monthly volume up to 366 dates, with an optional matched-HR comparison. |
+| `get_recovery_review` | Seven completed dates against the preceding 28 for sleep and overnight HRV, plus recent wellness. |
+| `get_heart_rate_zones` | Configured sport-specific zone boundaries and Garmin's input settings. |
+
+Prompts are `analyze_latest_run`, `review_running_progress` and `recommend_today_training`. Resources are `garmin://coaching`, `garmin://methodology` and `garmin://capabilities`.
+
+- «Analiza mi última carrera y dime qué podría mejorar».
+- «¿Voy más rápido a pulsaciones similares en rodajes de unos 8 km?».
+- «¿Qué entreno hoy si ayer hice fuerza de piernas?».
+
+## Athlete context
+
+Copy `athlete.example.yaml` to `athlete.yaml` in the working directory. Edit your goals, availability and preferred language. You can set `GARMIN_ATHLETE_FILE` to an absolute path outside the repository. The example is synthetic. The defaults are metric units, Spanish and UTC until you configure a local timezone. The timezone sets date defaults and fills missing activity-local time where a UTC timestamp is present.
+
+## Privacy and troubleshooting
+
+The server keeps the bearer token in memory and requests data on demand. It returns selected metrics, timestamps, activity IDs, and local athlete context when requested. It drops route coordinates, activity titles and notes, device identifiers, Garmin profile identifiers and raw FIT files. A connected AI client may send results to the model provider and retain them in chat history. Review the Personal API terms shown during key creation and your client's processing and retention settings before sending personal records to a model provider. Garmin's public documentation establishes personal access to your own data. It does not settle third-party AI processing. [Garmin Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)
+
+To remove local configuration, stop the server, delete `.env` and the private athlete YAML and unset exported variables. Revoke the Garmin key in your account to invalidate associated tokens. Delete chat copies through the client if needed. The server has no local activity database.
+
+- `missing_key` means the process lacks `GARMIN_API_KEY`. Check the working directory and how you launched the server.
+- `key_rejected` can indicate an invalid, expired or revoked key. Check Garmin Connect and update the local configuration before restarting.
+- `rate_limit` means Garmin asked the process to slow down. Wait or retry with a narrower range.
+- If a date range is sparse, check device sync and whether the device records that metric. A missing measurement is returned as `null`.
+- Daily wellness can substitute the minimum heart rate for resting heart rate. The output labels that ambiguity. Cardiac drift, raw files and Garmin VO₂max trends are outside the current toolset.
+
+See [API capabilities](docs/garmin-capabilities.md), [architecture](docs/architecture.md), [sports science](docs/sports-science.md) and [validation status](docs/roadmap.md).

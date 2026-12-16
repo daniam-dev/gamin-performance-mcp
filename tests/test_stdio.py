@@ -1,0 +1,108 @@
+import asyncio
+import sys
+
+import pytest
+from mcp import Client, StdioServerParameters
+
+
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+def test_stdio_tools_resources_prompts_and_errors(monkeypatch, tmp_path, mode):
+    monkeypatch.delenv("GARMIN_API_KEY", raising=False)
+    monkeypatch.delenv("GARMIN_ATHLETE_FILE", raising=False)
+
+    async def run():
+        params = StdioServerParameters(
+            command=sys.executable, args=["-m", "garmin_performance_mcp"], cwd=str(tmp_path)
+        )
+        async with Client(params, mode=mode) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            assert len(tools) == 8
+            activities = tools["get_activities"]
+            assert "ctx" not in activities.input_schema["properties"]
+            assert activities.output_schema is not None
+            assert activities.annotations.read_only_hint
+            capabilities = await client.call_tool("get_data_capabilities")
+            assert not capabilities.is_error
+            assert capabilities.structured_content["verification"].startswith("Documented")
+            context = await client.call_tool("get_athlete_context")
+            assert context.structured_content["athlete"]["preferred_language"] == "es"
+            missing = await client.call_tool("get_activities")
+            assert missing.is_error
+            assert "missing_key" in missing.content[0].text
+            invalid = await client.call_tool("get_activities", {"limit": "PRIVATE_VALUE"})
+            assert invalid.is_error
+            assert "PRIVATE_VALUE" not in invalid.content[0].text
+            resources = await client.list_resources()
+            assert {str(resource.uri) for resource in resources.resources} >= {"garmin://coaching"}
+            resource = await client.read_resource("garmin://coaching")
+            assert "Spanish" in resource.contents[0].text
+            assert "analyze_latest_run" in {
+                prompt.name for prompt in (await client.list_prompts()).prompts
+            }
+            prompt = await client.get_prompt("analyze_latest_run")
+            assert "latest Garmin run" in prompt.messages[0].content.text
+
+    asyncio.run(run())
+
+
+def test_stdio_round_trip_with_synthetic_garmin(monkeypatch, tmp_path):
+    monkeypatch.setenv("GARMIN_API_KEY", "synthetic-only")
+    fixture = r"""
+import base64
+import json
+import time
+
+import httpx
+
+from garmin_performance_mcp.garmin import ACTIVITIES_PATH, TOKEN_PATH
+from garmin_performance_mcp import server
+
+def handle(request):
+    if request.url.path == TOKEN_PATH:
+        expiry = base64.urlsafe_b64encode(
+            json.dumps({"exp": time.time() + 3600}).encode()
+        ).decode().rstrip("=")
+        return httpx.Response(200, text=f"e30.{expiry}.c2ln")
+    if request.url.path == ACTIVITIES_PATH:
+        return httpx.Response(200, json=[{
+            "activityId": 10,
+            "activityType": {"typeKey": "running"},
+            "startTimeLocal": "2026-01-03 08:00:00",
+            "startTimeGMT": "2026-01-03 08:00:00",
+            "distance": 5000,
+            "duration": 120,
+            "hrTimeInZone_1": 60,
+            "hrTimeInZone_2": 40,
+            "hrTimeInZone_3": 0,
+            "hrTimeInZone_4": 0,
+            "hrTimeInZone_5": 0,
+            "activityName": "PRIVATE_LABEL",
+            "startLatitude": 45.12345,
+        }])
+    return httpx.Response(404)
+
+server.create_http_client = lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle))
+server.main()
+"""
+
+    async def run():
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-c", fixture],
+            cwd=str(tmp_path),
+            env={"GARMIN_API_KEY": "synthetic-only"},
+        )
+        async with Client(params) as client:
+            response = await client.call_tool(
+                "get_activities", {"start": "2026-01-01", "end": "2026-01-04"}
+            )
+            assert not response.is_error, response.content
+            result = response.structured_content
+            assert result["activities"][0]["distance_km"] == 5
+            zones = result["heart_rate_distribution_by_activity"]["10"]
+            assert zones["zone_percent_of_classified"] == [60, 40, 0, 0, 0]
+            assert zones["timer_unclassified_seconds"] == 20
+            assert "PRIVATE_LABEL" not in response.content[0].text
+            assert "45.12345" not in response.content[0].text
+
+    asyncio.run(run())
