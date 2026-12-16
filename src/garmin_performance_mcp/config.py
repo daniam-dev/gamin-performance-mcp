@@ -75,4 +75,4 @@ def athlete_context() -> AthleteContext:
             return AthleteContext()
         raise ConfigError("GARMIN_ATHLETE_FILE could not be found.") from None
     except (OSError, ValueError, ZoneInfoNotFoundError, ValidationError, yaml.YAMLError):
-        raise ConfigError("Check the athlete YAML against athlete.example.yaml.") from None
+        raise ConfigError("Check the athlete YAML against the README profile fields.") from None

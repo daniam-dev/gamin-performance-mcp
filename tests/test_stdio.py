@@ -15,6 +15,7 @@ def test_stdio_tools_resources_prompts_and_errors(monkeypatch, tmp_path, mode):
             command=sys.executable, args=["-m", "garmin_performance_mcp"], cwd=str(tmp_path)
         )
         async with Client(params, mode=mode) as client:
+            assert client.instructions and "Read athlete context" in client.instructions[:512]
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             assert "get_activity_splits" in tools
             activities = tools["get_activities"]
@@ -24,8 +25,30 @@ def test_stdio_tools_resources_prompts_and_errors(monkeypatch, tmp_path, mode):
             capabilities = await client.call_tool("get_data_capabilities")
             assert not capabilities.is_error
             assert capabilities.structured_content["verification"].startswith("Documented")
+            profile_path = tmp_path / "athlete.yaml"
+            assert tools["get_athlete_context"].annotations.read_only_hint
             context = await client.call_tool("get_athlete_context")
-            assert context.structured_content["athlete"]["preferred_language"] == "es"
+            assert not context.is_error
+            assert context.structured_content["athlete"] == {
+                "timezone": "UTC",
+                "preferred_language": "es",
+                "units": "metric",
+            }
+            assert context.structured_content["goals"] == []
+            assert context.structured_content["preferences"] == []
+            assert context.structured_content["training"]["running_sessions_per_week"] is None
+            assert not profile_path.exists()
+
+            profile_path.write_text(
+                "goals: [Build endurance]\ntraining:\n  running_sessions_per_week: 4\n",
+                encoding="utf-8",
+            )
+            context = await client.call_tool("get_athlete_context")
+            assert not context.is_error
+            assert context.structured_content["goals"] == ["Build endurance"]
+            assert context.structured_content["training"]["running_sessions_per_week"] == 4
+            assert context.structured_content["training"]["strength_sessions_per_week"] is None
+
             missing = await client.call_tool("get_activities")
             assert missing.is_error
             assert "missing_key" in missing.content[0].text

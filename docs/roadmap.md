@@ -5,12 +5,14 @@
 - Official Personal API key exchange, automatic token renewal, bounded auth and GET requests.
 - Local stdio tools for activities, running progress, recovery and heart-rate zone settings.
 - On-demand original FIT decoding for kilometer pace, heart rate and measurement coverage.
-- Coaching prompts, a methodology resource and context from an optional athlete-owned YAML file.
+- Coaching prompts, a methodology resource and a local athlete profile that Codex fills during coaching chats.
 - Public Garmin capability mapping, scientific methods and project agents for review.
 
 ## Validation
 
-Automated tests use synthetic Garmin responses to cover authentication, retries, pagination, missing measurements, aggregation, recovery and MCP contracts. Python SDK stdio tests exercise current and legacy protocol modes. Codex CLI 0.171.0 on Windows discovered the tools, called the capabilities tool, and listed and read the Markdown resources through an ephemeral App Server configuration. Python SDK tests rendered the prompts. Codex prompt rendering and model-guided coaching conversations have yet to be verified.
+Automated tests use synthetic Garmin responses to cover authentication, retries, pagination, missing measurements, aggregation, recovery and MCP contracts. Python SDK stdio tests exercise current and legacy protocol modes, including reading an empty profile and reloading it after a client-side edit. Codex CLI 0.171.0 on Windows discovered the tools, called the capabilities tool, and listed and read the Markdown resources through an ephemeral App Server configuration. Python SDK tests rendered the prompts. Codex prompt rendering and training recommendations have yet to be verified.
+
+On 2026-12-16, a write-enabled local Codex CLI 0.171.0 chat on Windows used GPT-6.2 Sol and the stdio MCP to read an empty profile, save synthetic coaching details, and read them back in the same chat.
 
 On 2026-12-16, an authenticated account verified the activity smoke command, activity detail and the original FIT download. The Python SDK stdio client called `get_activity_splits` and returned full and partial kilometer splits with timer-based pace and recorded pulse for one real run. Account-specific recovery coverage remains to be verified.
 

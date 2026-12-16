@@ -40,7 +40,7 @@ Whether a client surfaces prompts or reads resources depends on that client. For
 | Tool | Result |
 | --- | --- |
 | `get_data_capabilities` | Supported fields and documentation status. Requires no key. |
-| `get_athlete_context` | Optional local goals, training and preferences. Requires no key. |
+| `get_athlete_context` | Local goals, training and preferences, initially empty. Requires no key. |
 | `get_activities` | Paginated summaries with reported HR-zone time when present. Set `running_only=false` for all sports. |
 | `analyze_activity` | Session metrics and pace, with optional session-RPE load using athlete-supplied CR10. |
 | `get_activity_splits` | Kilometer splits from the original FIT, including pace, heart rate, pulse coverage and the last partial kilometer. |
@@ -56,9 +56,17 @@ Prompts are `analyze_latest_run`, `review_running_progress` and `recommend_today
 - «¿Voy más rápido a pulsaciones similares en rodajes de unos 8 km?».
 - «¿Qué entreno hoy si ayer hice fuerza de piernas?».
 
-## Athlete context
+## Athlete profile
 
-Copy `athlete.example.yaml` to `athlete.yaml` in the working directory. Edit your goals, availability and preferred language. You can set `GARMIN_ATHLETE_FILE` to an absolute path outside the repository. The example is synthetic. The defaults are metric units, Spanish and UTC until you configure a local timezone. The timezone sets date defaults and fills missing activity-local time where a UTC timestamp is present.
+Start a local Codex chat in the checkout used by the MCP server and ask for personalized training advice. Codex reads the profile through `get_athlete_context` and asks for planning details it still needs. It saves the goals and usual schedule you provide in a private `athlete.yaml` file ignored by Git. A new checkout starts without a profile, and the MCP reads the file again each time it retrieves athlete context.
+
+All profile sections are optional.
+
+- `goals` and `preferences` are lists of short text entries.
+- `training` can contain `running_sessions_per_week` and `strength_sessions_per_week` as counts, `preferred_training_days` as a list, and `availability` and `experience` as text. Use `preferences` for constraints such as a minimum number of weekly sessions.
+- `athlete` can contain `timezone`, `preferred_language` and `units`. The defaults are UTC, Spanish and metric units. The timezone sets date defaults and fills missing activity-local time when Garmin supplies a UTC timestamp.
+
+If you use another MCP client, you can create `athlete.yaml` in the server's working directory. To use a different file, set `GARMIN_ATHLETE_FILE` to its absolute path. Codex's onboarding uses the local checkout and its project instructions.
 
 ## Privacy and troubleshooting
 

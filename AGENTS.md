@@ -2,6 +2,12 @@
 
 Build a local, personal-use MCP server for reliable read-only Garmin training and wellness analysis. Keep the model provider interchangeable. Use English for identifiers, technical documentation and commit messages. Reply to Dani in Spanish. Review user-facing prose with [Dani's editorial reference](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing).
 
+## Coaching chats
+
+When the athlete starts a coaching chat or asks to set up a training profile, call `get_athlete_context` before asking for profile details. Use the athlete's current message and ask only for missing details that affect the plan, such as a goal, available days or time, and regular strength sessions. Tell the athlete that you will save their usual schedule and goals for future chats.
+
+Save those details during the chat as soon as the athlete provides them, even if some fields are still empty. Create or update the ignored `athlete.yaml` in the repository root used by the local MCP server. Use the fields described under [Athlete profile](README.md#athlete-profile). Read any existing profile again before saving and merge only durable details the athlete provides or confirms. If the file cannot be read or parsed, ask the athlete before replacing it. Keep credentials, Garmin measurements and temporary changes out of the profile. If the server uses an explicitly configured profile elsewhere, use that file only when its path is known and the athlete has authorized editing it. After saving, call `get_athlete_context` again to verify that the server reads the update.
+
 ## Development
 
 - Prefer typed Python and deterministic calculations. Keep HTTP, normalization, analysis and MCP transport separate.
