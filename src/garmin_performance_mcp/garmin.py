@@ -28,6 +28,8 @@ DETAIL_ID = re.compile(r"/activity-service/activity/[1-9][0-9]{0,18}")
 HRV_RANGE = re.compile(r"/hrv-service/hrv/daily/[0-9-]{10}/[0-9-]{10}")
 JWT = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 RETRIABLE = {408, 429, 500, 502, 503, 504}
+# Credential failures that no retry or other data source can work around.
+AUTH_ERRORS = frozenset({"missing_key", "key_rejected", "auth_failed", "token_expired"})
 
 
 class GarminError(Exception):

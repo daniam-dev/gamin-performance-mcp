@@ -40,6 +40,7 @@ CalendarDate = Annotated[date, Field(ge=date(1970, 1, 1), le=date(2100, 12, 31))
 Subtype = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
 HeartRate = Annotated[int, Field(ge=40, le=250)]
 Rpe = Annotated[float, Field(ge=0, le=10, allow_inf_nan=False)]
+DEFAULT_WINDOW_DAYS = 28
 
 
 @dataclass
@@ -117,7 +118,11 @@ def context_for_tool() -> AthleteContext:
         raise ToolError(f"invalid_config: {exc}") from None
 
 
-def as_tool_error(exc: GarminError) -> ToolError:
+def athlete_zone() -> ZoneInfo:
+    return ZoneInfo(context_for_tool().athlete.timezone)
+
+
+def as_tool_error(exc: GarminError | FitError) -> ToolError:
     return ToolError(f"{exc.code}: {exc}")
 
 
@@ -148,9 +153,9 @@ async def get_activities(
     offset: Annotated[int, Field(ge=0, le=10_000)] = 0,
 ) -> ActivityList:
     """List compact activity summaries. Defaults to the latest 28 local dates and running."""
-    zone = ZoneInfo(context_for_tool().athlete.timezone)
+    zone = athlete_zone()
     end = end or local_today(zone)
-    start = start or end - timedelta(days=27)
+    start = start or end - timedelta(days=DEFAULT_WINDOW_DAYS - 1)
     try:
         page = await activity_page(
             client_for(ctx),
@@ -179,7 +184,7 @@ async def analyze_activity(
 
     Optionally supply the athlete's own whole-session CR10 effort for a session-RPE calculation.
     """
-    zone = ZoneInfo(context_for_tool().athlete.timezone)
+    zone = athlete_zone()
     try:
         session = await activity_detail(client_for(ctx), activity_id, zone)
     except GarminError as exc:
@@ -207,10 +212,8 @@ async def get_activity_splits(ctx: Context, activity_id: ActivityId) -> Kilomete
         retrieved_at = client.retrieved_at()
         messages = await asyncio.to_thread(decode_activity, content)
         return await asyncio.to_thread(kilometer_splits, messages, activity_id, retrieved_at)
-    except GarminError as exc:
+    except (GarminError, FitError) as exc:
         raise as_tool_error(exc) from None
-    except FitError as exc:
-        raise ToolError(f"{exc.code}: {exc}") from None
 
 
 @server.tool(annotations=READ_ONLY)
@@ -220,7 +223,7 @@ async def compare_activities(
     """Compare sessions and flag differences in subtype, duration, distance and climbing."""
     if len(set(activity_ids)) != len(activity_ids):
         raise ToolError("invalid_input: Supply distinct activity IDs.")
-    zone = ZoneInfo(context_for_tool().athlete.timezone)
+    zone = athlete_zone()
     client = client_for(ctx)
     try:
         sessions = [
@@ -245,7 +248,7 @@ async def get_running_review(
     target_distance_km: Annotated[float, Field(gt=0, le=500)] | None = None,
 ) -> RunningReview:
     """Summarize running volume and pace. Supply a running subtype and target mean HR for trends."""
-    zone = ZoneInfo(context_for_tool().athlete.timezone)
+    zone = athlete_zone()
     if end >= local_today(zone):
         raise ToolError("invalid_input: End the running review on a completed calendar date.")
     if target_avg_hr_bpm is not None and running_subtype is None:
@@ -271,7 +274,7 @@ async def get_running_review(
 @server.tool(annotations=READ_ONLY)
 async def get_recovery_review(ctx: Context, end: CalendarDate | None = None) -> RecoveryReview:
     """Compare seven completed dates of sleep and overnight HRV with the preceding 28 dates."""
-    zone = ZoneInfo(context_for_tool().athlete.timezone)
+    zone = athlete_zone()
     yesterday = local_today(zone) - timedelta(days=1)
     if end is not None and end > yesterday:
         raise ToolError("invalid_input: Use a completed calendar date.")
@@ -338,7 +341,7 @@ async def smoke() -> None:
         client = GarminClient(http, api_key())
         await activity_page(
             client,
-            validate_range(today - timedelta(days=27), today),
+            validate_range(today - timedelta(days=DEFAULT_WINDOW_DAYS - 1), today),
             zone,
             running_only=True,
             limit=1,

@@ -16,7 +16,7 @@ from .analytics import (
     volume_periods,
 )
 from .data import MAX_HISTORY_PAGES, RECOVERY_PATHS, activity_page, merge_recovery, recovery_source
-from .garmin import ACTIVITIES_PATH, GarminClient, GarminError
+from .garmin import ACTIVITIES_PATH, AUTH_ERRORS, GarminClient, GarminError
 from .models import Activity, DateRange, RecoveryDay
 
 COMPARISON_LIMITS = (
@@ -194,7 +194,7 @@ async def recovery_review(client: GarminClient, end: date) -> RecoveryReview:
             try:
                 records, bad_rows = await recovery_source(client, source, window)
             except GarminError as error:
-                if error.code in {"missing_key", "key_rejected", "auth_failed", "token_expired"}:
+                if error.code in AUTH_ERRORS:
                     raise
                 first_failure = first_failure or error
                 errors.append(f"{window.start} to {window.end}: {error.code}")

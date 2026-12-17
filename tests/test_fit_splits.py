@@ -6,6 +6,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import httpx
 import pytest
 from garmin_fit_sdk import Encoder, Profile
+from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import SecretStr
 from test_garmin import NOW, jwt
 
@@ -219,6 +220,27 @@ def test_download_to_mcp_uses_read_only_route_and_returns_only_derived_metrics(m
 
     asyncio.run(run())
     assert methods == ["POST", "GET"]
+
+
+def test_splits_tool_reports_fit_and_garmin_errors_with_their_codes(monkeypatch):
+    responses = {"file": httpx.Response(200, stream=httpx.ByteStream(b"not a zip or fit"))}
+
+    def handle(request):
+        if request.url.path == TOKEN_PATH:
+            return httpx.Response(200, text=jwt(NOW + 900))
+        return responses["file"]
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            client = GarminClient(http, SecretStr("fake"), clock=lambda: NOW)
+            monkeypatch.setattr(server, "client_for", lambda _: client)
+            with pytest.raises(ToolError, match=r"^invalid_fit: "):
+                await server.get_activity_splits(object(), 42)
+            responses["file"] = httpx.Response(404)
+            with pytest.raises(ToolError, match=r"^not_found: "):
+                await server.get_activity_splits(object(), 42)
+
+    asyncio.run(run())
 
 
 def test_download_declines_unexpected_http_compression_before_reading_body():
