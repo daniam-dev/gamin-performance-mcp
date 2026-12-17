@@ -17,9 +17,14 @@ Activities are fetched on demand. A list call returns a page and a raw-record of
 
 The local process has no activity or wellness cache and ships no HTTP server. FIT downloads and decoded records stay in memory while the tool calculates the splits. The response omits the archive, original records and coordinates. Clients receive compact projections, including health measurements and activity timestamps. Any transmission beyond the local MCP process is controlled by the connected client. Garmin documentation, tests with synthetic HTTP, local MCP negotiation and authenticated live checks are separate verification steps.
 
-## Marketplace installation
+## Installation paths
 
-The marketplace resolves the plugin from a clean Git clone. Codex starts the packaged Python project with `uv` using the pinned dependency lock. The launcher selects `~/.garmin-performance-mcp` for the key and athlete profile so updates can replace the cached package without touching those files. The checkout launcher uses its working directory and explicit environment variables. Both paths use the same local `stdio` entry point.
+Every path runs the same `garmin-performance-mcp` entry point over local `stdio` with `uv` and the pinned lock.
+
+- **Installed copy.** The Claude Code plugin (`.claude-plugin/`) and the generic client configuration both start the server from a Git clone with `uv run --project <clone> --locked --no-dev`. They set `GARMIN_CONFIG_DIR=~/.garmin-performance-mcp`, so the key and athlete profile live outside the code and survive updates.
+- **Checkout.** The project `.mcp.json` and `.claude/launch.json` (MCP Inspector) run from the repository with `--env-file .env`. The key comes from the environment and the profile is the ignored `athlete.yaml` in the working directory.
+
+The plugin skill in `skills/garmin-training/` guides setup for installed copies. Project skills, rules and subagents for development live in `.claude/`.
 
 ## Future remote transport
 

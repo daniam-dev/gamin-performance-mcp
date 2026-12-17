@@ -1,0 +1,11 @@
+{
+  "name": "garmin-performance",
+  "owner": { "name": "daniam" },
+  "plugins": [
+    {
+      "name": "garmin-performance-mcp",
+      "source": "./",
+      "description": "Review Garmin activities and plan training from a local read-only MCP server."
+    }
+  ]
+}

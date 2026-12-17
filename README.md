@@ -1,32 +1,59 @@
 # Garmin Performance MCP
 
-Read Garmin activities and wellness data through a local MCP server. Python calculates training volume, pace, comparable-effort trends and recovery baselines. Codex or another MCP client interprets the results. The server uses the official Garmin Personal API. The MCP client supplies the AI model.
+Read Garmin activities and wellness data through a local MCP server. Python calculates training volume, pace, comparable-effort trends and recovery baselines. Any MCP client that can start a local `stdio` server interprets the results with its own AI model. The server uses the official Garmin Personal API.
 
-## Install in local Codex
+## Install from GitHub
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and make sure `uv --version` works on the `PATH` used to start Codex. Add the repository's marketplace and install the plugin in Codex desktop or the CLI.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads), and make sure `uv --version` works on the `PATH` your AI client uses.
+
+Create your own [Garmin Personal API key](https://connect.garmin.com/app/settings/personalApiToken). Garmin displays it once. Put only the key on one line in `~/.garmin-performance-mcp/garmin-api-key` using a local editor. On Windows, open `%USERPROFILE%` in File Explorer to find or create `.garmin-performance-mcp`. The athlete profile is saved in the same directory, outside the installed code, so updates never touch it. Restart the client or open a new chat after adding or replacing the key.
+
+### Claude Code plugin
+
+The repository is also a Claude Code plugin marketplace. The plugin starts the server and adds a setup skill.
 
 ```sh
-codex plugin marketplace add daniam-dev/gamin-performance-mcp
-codex plugin add garmin-performance-mcp@garmin-performance
+claude plugin marketplace add daniam-dev/gamin-performance-mcp
+claude plugin install garmin-performance-mcp@garmin-performance
 ```
 
-Open a new **local** chat and ask Codex to set up Garmin Performance. The setup skill can check that the server starts before you connect Garmin. Create your own [Garmin Personal API key](https://connect.garmin.com/app/settings/personalApiToken), then put only the key on one line in `~/.garmin-performance-mcp/garmin-api-key` using a local editor. In Windows File Explorer, open `%USERPROFILE%` to find or create `.garmin-performance-mcp`. Start a new local chat after adding or replacing the key so the server reads it.
+Claude Code clones `main`, so review the source before installing. Refresh it with `claude plugin marketplace update garmin-performance` and remove it with `claude plugin uninstall garmin-performance-mcp`. To try a local checkout instead, pass its path to `claude plugin marketplace add`. Open a new session and ask Claude to set up Garmin Performance.
 
-The installed plugin starts the server over `stdio`. Its files come from a clean Git clone of `main`. Review the source before installation and use `codex plugin marketplace upgrade garmin-performance` to refresh it. The local key and athlete profile are stored in your home directory outside the plugin cache. If you also use the checkout setup, select the installed plugin's Garmin training skill for its home profile. If Codex cannot write there, open `~/.garmin-performance-mcp` as the local workspace for setup.
+### Any other MCP client
+
+Clone the repository and point the client at it.
+
+```sh
+git clone https://github.com/daniam-dev/gamin-performance-mcp
+```
+
+Most clients accept this shape in their MCP configuration. Replace the path with the absolute path of your clone, and use the absolute path to `uv` if the client cannot find it.
+
+```json
+{
+  "mcpServers": {
+    "garmin_performance": {
+      "command": "uv",
+      "args": ["run", "--project", "/path/to/gamin-performance-mcp", "--locked", "--no-dev", "garmin-performance-mcp"],
+      "env": { "GARMIN_CONFIG_DIR": "~/.garmin-performance-mcp" }
+    }
+  }
+}
+```
+
+Update with `git pull` in the clone. Clients that use TOML or a settings screen need the same command, arguments and environment variable. Some hosts only support remote MCP servers. Installing straight from a `git+https` URL with `uvx` does not work yet, because this repository uses SHA-256 Git objects.
 
 ## Run from a checkout
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use Python 3.11 or later. Open a shell in the repository.
+Use Python 3.11 or later. Open a shell in the repository.
 
 ```sh
 uv sync --locked
 uv run --locked pytest
 ```
 
-1. Open [Garmin Personal API Keys](https://connect.garmin.com/app/settings/personalApiToken) while signed in. Review the terms shown there, create a key, and save it locally. Garmin displays it once.
-2. Copy `.env.example` to `.env`. Set `GARMIN_API_KEY` in a local editor. Keep the file private and out of Git. You can also supply the key through the process environment.
-3. Run the read-only check below. It exchanges the key and asks Garmin for at most one running activity from the last 28 dates. It prints a status message and discards the response data.
+1. Copy `.env.example` to `.env` and set `GARMIN_API_KEY` in a local editor. Keep the file private and out of Git. You can also supply the key through the process environment.
+2. Run the read-only check below. It exchanges the key and asks Garmin for at most one running activity from the last 28 dates. It prints a status message and discards the response data.
 
 ```sh
 uv run --locked --env-file .env garmin-performance-mcp --smoke
@@ -34,19 +61,9 @@ uv run --locked --env-file .env garmin-performance-mcp --smoke
 
 Omit `--env-file .env` if you already exported the variable. An accepted empty search still proves the authenticated endpoint works.
 
-## Connect an MCP client
+Claude Code opened in the checkout starts the server from the project's `.mcp.json`, which runs `uv run --locked --env-file .env garmin-performance-mcp`. The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) configuration in `.claude/launch.json` lets you call the tools by hand. It needs Node.js.
 
-Run `uv run --locked --env-file .env garmin-performance-mcp` to start the server over `stdio`. For Codex, merge this section into its MCP configuration. Set `cwd` to your absolute repository path and set `command` to the absolute path to `uv` if Codex cannot locate it.
-
-```toml
-[mcp_servers.garmin_performance]
-command = "uv"
-args = ["run", "--locked", "--env-file", ".env", "garmin-performance-mcp"]
-cwd = "C:/path/to/garmin-performance-mcp"
-tool_timeout_sec = 120
-```
-
-If Codex itself inherits `GARMIN_API_KEY`, remove the two `--env-file` arguments and add `env_vars = ["GARMIN_API_KEY"]`. Open a new Codex session after changing the configuration. In other clients, create a local **stdio** server using the same command, arguments and working directory. Some hosts only support remote MCP. [Codex MCP setup](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+## Tools
 
 Whether a client surfaces prompts or reads resources depends on that client. For a tool-only client, reference [coaching-instructions.md](docs/coaching-instructions.md) in the assistant's project instructions. Natural-language questions can call tools without naming a prompt.
 
@@ -71,7 +88,7 @@ Prompts are `analyze_latest_run`, `review_running_progress` and `recommend_today
 
 ## Athlete profile
 
-Start a local Codex chat and ask for personalized training advice. Codex reads the profile through `get_athlete_context` and asks for any planning details it still needs. The installed plugin saves the goals and usual schedule you provide in `~/.garmin-performance-mcp/athlete.yaml`. When you run from a checkout, the profile is `athlete.yaml` in the server's working directory and Git ignores it. The profile starts empty, and the MCP rereads it on each call.
+Start a chat and ask for personalized training advice. The assistant reads the profile through `get_athlete_context` and asks for any planning details it still needs. With an installed copy, it saves the goals and usual schedule you provide in `~/.garmin-performance-mcp/athlete.yaml`. When you run from a checkout, the profile is `athlete.yaml` in the server's working directory and Git ignores it. The profile starts empty, and the MCP rereads it on each call.
 
 All profile sections are optional.
 
@@ -79,7 +96,7 @@ All profile sections are optional.
 - `training` can contain `running_sessions_per_week` and `strength_sessions_per_week` as counts, `preferred_training_days` as a list, and `availability` and `experience` as text. Use `preferences` for constraints such as a minimum number of weekly sessions.
 - `athlete` can contain `timezone`, `preferred_language` and `units`. The defaults are UTC, Spanish and metric units. The timezone sets date defaults and fills missing activity-local time when Garmin supplies a UTC timestamp.
 
-For a manual setup, `GARMIN_CONFIG_DIR` selects a directory containing `garmin-api-key` and `athlete.yaml`. `GARMIN_API_KEY` supplied to the server takes precedence over the key file. `GARMIN_ATHLETE_FILE` selects an explicit profile path. To reuse a checkout profile in the plugin, copy `athlete.yaml` into the home configuration directory through your local file manager.
+For a manual setup, `GARMIN_CONFIG_DIR` selects a directory containing `garmin-api-key` and `athlete.yaml`. `GARMIN_API_KEY` supplied to the server takes precedence over the key file. `GARMIN_ATHLETE_FILE` selects an explicit profile path. To reuse a checkout profile in an installed copy, copy `athlete.yaml` into the home configuration directory through your local file manager.
 
 ## Privacy and troubleshooting
 
@@ -87,7 +104,7 @@ The server keeps the bearer token in memory and requests data on demand. It retu
 
 To remove local configuration, stop the server and remove the saved key and athlete profile from the configuration location you use. Unset any exported variables. Revoke the Garmin key in your account to invalidate associated tokens. Delete chat copies through the client if needed. The server has no local activity database.
 
-- `missing_key` means the process has no key. Check `garmin-api-key` for a plugin install or the `GARMIN_API_KEY` environment variable for a checkout.
+- `missing_key` means the process has no key. Check `garmin-api-key` for an installed copy or the `GARMIN_API_KEY` environment variable for a checkout.
 - `key_rejected` can indicate an invalid, expired or revoked key. Check Garmin Connect and update the local configuration before restarting.
 - `rate_limit` means Garmin asked the process to slow down. Wait or retry with a narrower range.
 - If a date range is sparse, check device sync and whether the device records that metric. A missing measurement is returned as `null`.

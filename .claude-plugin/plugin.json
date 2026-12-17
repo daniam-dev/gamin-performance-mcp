@@ -1,0 +1,25 @@
+{
+  "name": "garmin-performance-mcp",
+  "version": "0.1.0",
+  "description": "Review Garmin activities and plan training from a local read-only MCP server.",
+  "author": { "name": "daniam" },
+  "repository": "https://github.com/daniam-dev/gamin-performance-mcp",
+  "keywords": ["garmin", "running", "training", "mcp"],
+  "mcpServers": {
+    "garmin_performance": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--project",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "--isolated",
+        "--locked",
+        "--no-dev",
+        "garmin-performance-mcp"
+      ],
+      "env": {
+        "GARMIN_CONFIG_DIR": "~/.garmin-performance-mcp"
+      }
+    }
+  }
+}

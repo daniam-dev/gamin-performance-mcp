@@ -1,0 +1,20 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mcp-inspector",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "-y",
+        "@modelcontextprotocol/inspector",
+        "uv",
+        "run",
+        "--locked",
+        "--env-file",
+        ".env",
+        "garmin-performance-mcp"
+      ],
+      "port": 6274
+    }
+  ]
+}
