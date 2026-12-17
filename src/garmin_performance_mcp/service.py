@@ -205,7 +205,7 @@ async def recovery_review(client: GarminClient, end: date) -> RecoveryReview:
         sources[source] = RecoverySource(
             source=path,
             successful_days_requested=requested_days,
-            total_days_requested=35,
+            total_days_requested=(full_range.end - full_range.start).days + 1,
             errors=errors,
             rows_skipped=skipped,
         )

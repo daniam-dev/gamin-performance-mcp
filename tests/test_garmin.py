@@ -251,6 +251,7 @@ def test_recovery_keeps_sources_separate_when_one_fails():
             )
         assert result.sources["sleep"].successful_days_requested == 35
         assert result.sources["hrv"].successful_days_requested == 28
+        assert {source.total_days_requested for source in result.sources.values()} == {35}
         assert result.sources["hrv"].errors[0].endswith("forbidden")
         assert result.recent_days[-1].sleep_minutes == 120
         assert result.recent_days[-1].overnight_hrv_ms is None

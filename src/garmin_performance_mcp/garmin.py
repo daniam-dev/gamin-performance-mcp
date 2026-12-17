@@ -130,7 +130,7 @@ class GarminClient:
                             )
                         chunks = (
                             streamed.aiter_raw(chunk_size=16_384)
-                            if raw and not streamed.is_stream_consumed
+                            if raw
                             else streamed.aiter_bytes(chunk_size=16_384)
                         )
                         async for chunk in chunks:

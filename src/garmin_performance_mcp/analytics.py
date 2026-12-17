@@ -226,10 +226,12 @@ class ZoneDistribution(BaseModel):
 
 
 def zone_distribution(activity: Activity) -> ZoneDistribution | None:
-    values = activity.hr_zone_seconds
-    if not values or len(values) != 5 or any(value is None for value in values):
+    if not activity.hr_zone_seconds or len(activity.hr_zone_seconds) != 5:
         return None
-    seconds = sum(value for value in values if value is not None)
+    values = [value for value in activity.hr_zone_seconds if value is not None]
+    if len(values) != 5:
+        return None
+    seconds = sum(values)
     if seconds <= 0:
         return None
     unclassified = None
@@ -237,6 +239,6 @@ def zone_distribution(activity: Activity) -> ZoneDistribution | None:
         unclassified = activity.timer_seconds - seconds
     return ZoneDistribution(
         classified_seconds=seconds,
-        zone_percent_of_classified=[100 * value / seconds for value in values if value is not None],
+        zone_percent_of_classified=[100 * value / seconds for value in values],
         timer_unclassified_seconds=unclassified,
     )
