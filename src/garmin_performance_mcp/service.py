@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -70,20 +71,22 @@ class RecoveryReview(BaseModel):
     limitations: str = RECOVERY_LIMITS
 
 
-async def running_review(
-    client: GarminClient,
-    period: DateRange,
-    zone: ZoneInfo,
-    granularity: Literal["week", "month"],
-    subtype: str | None,
-    target_hr_bpm: int | None,
-    target_distance_km: float | None = None,
-) -> RunningReview:
+@dataclass
+class RunningHistory:
+    sessions: list[Activity] = field(default_factory=list)
+    skipped: int = 0
+    duplicates: int = 0
+    truncated: bool = False
+    issue: str | None = None
+
+
+async def collect_running_history(
+    client: GarminClient, period: DateRange, zone: ZoneInfo, subtype: str | None
+) -> RunningHistory:
+    """Page through running activities, deduplicating by ID and marking incomplete scans."""
+    history = RunningHistory()
     activities: dict[int, Activity] = {}
-    skipped = duplicates = 0
     offset = 0
-    truncated = False
-    issue = None
     for _ in range(MAX_HISTORY_PAGES):
         try:
             page = await activity_page(
@@ -92,50 +95,38 @@ async def running_review(
         except GarminError as exc:
             if offset == 0:
                 raise
-            truncated = True
-            issue = exc.code
+            history.truncated, history.issue = True, exc.code
             break
-        skipped += page.skipped_invalid
-        duplicates += page.duplicate_count
+        history.skipped += page.skipped_invalid
+        history.duplicates += page.duplicate_count
         new_ids = 0
         for activity in page.activities:
             if activity.activity_id in activities:
-                duplicates += 1
+                history.duplicates += 1
             else:
                 activities[activity.activity_id] = activity
                 new_ids += 1
         if page.next_offset is None:
             break
         if new_ids == 0 and page.duplicate_count:
-            issue = "repeated_page"
-            truncated = True
+            history.truncated, history.issue = True, "repeated_page"
             break
         offset = page.next_offset
     else:
-        issue = "page_cap"
-        truncated = True
+        history.truncated, history.issue = True, "page_cap"
+    history.sessions = list(activities.values())
+    return history
 
-    sessions = list(activities.values())
-    volume = volume_periods(sessions, period, granularity)
-    if truncated or skipped:
-        for period_result in volume:
-            period_result.rolling_four_period_distance_km = None
-            period_result.distance_change_from_previous_percent = None
-    result = RunningReview(
-        retrieved_at_utc=client.retrieved_at(),
-        period=period,
-        granularity=granularity,
-        volume=volume,
-        truncated=truncated,
-        retrieval_issue=issue,
-        rows_skipped=skipped,
-        duplicates=duplicates,
-        frequency=len(sessions),
-    )
-    if subtype is None or target_hr_bpm is None or truncated or skipped:
-        return result
 
-    # Compare equal-length windows, dropping the middle date for an odd-length range.
+def add_matched_hr_comparison(
+    result: RunningReview,
+    sessions: list[Activity],
+    subtype: str,
+    target_hr_bpm: int,
+    target_distance_km: float | None,
+) -> None:
+    """Compare equal-length windows, dropping the middle date for an odd-length range."""
+    period = result.period
     half = ((period.end - period.start).days + 1) // 2
     earlier_end = period.start + timedelta(days=half - 1)
     later_start = period.end - timedelta(days=half - 1)
@@ -173,6 +164,39 @@ async def running_review(
     result.median_speed_per_heartbeat_change_percent = percent_change(
         later.speed_per_heartbeat_m.median, earlier.speed_per_heartbeat_m.median
     )
+
+
+async def running_review(
+    client: GarminClient,
+    period: DateRange,
+    zone: ZoneInfo,
+    granularity: Literal["week", "month"],
+    subtype: str | None,
+    target_hr_bpm: int | None,
+    target_distance_km: float | None = None,
+) -> RunningReview:
+    history = await collect_running_history(client, period, zone, subtype)
+    incomplete = history.truncated or bool(history.skipped)
+    volume = volume_periods(history.sessions, period, granularity)
+    if incomplete:
+        for period_result in volume:
+            period_result.rolling_four_period_distance_km = None
+            period_result.distance_change_from_previous_percent = None
+    result = RunningReview(
+        retrieved_at_utc=client.retrieved_at(),
+        period=period,
+        granularity=granularity,
+        volume=volume,
+        truncated=history.truncated,
+        retrieval_issue=history.issue,
+        rows_skipped=history.skipped,
+        duplicates=history.duplicates,
+        frequency=len(history.sessions),
+    )
+    if subtype is not None and target_hr_bpm is not None and not incomplete:
+        add_matched_hr_comparison(
+            result, history.sessions, subtype, target_hr_bpm, target_distance_km
+        )
     return result
 
 

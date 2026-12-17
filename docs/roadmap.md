@@ -11,7 +11,7 @@
 
 ## Validation
 
-Automated tests use synthetic Garmin responses to cover authentication, retries, pagination, missing measurements, aggregation, recovery and MCP contracts. Python SDK stdio tests exercise current and legacy protocol modes, including reading an empty profile and reloading it after a client-side edit. Codex CLI 0.171.0 on Windows discovered the tools, called the capabilities tool, and listed and read the Markdown resources through an ephemeral App Server configuration. Python SDK tests rendered the prompts. Codex prompt rendering and training recommendations have yet to be verified.
+Automated tests use synthetic Garmin responses to cover authentication, retries, response size limits, pagination, missing measurements, aggregation, matched-HR windows and boundaries, recovery, configuration limits, tool input validation and MCP contracts. On 2026-12-17, 71 tests covered 88% of the package lines. Python SDK stdio tests exercise current and legacy protocol modes, including reading an empty profile and reloading it after a client-side edit. Codex CLI 0.171.0 on Windows discovered the tools, called the capabilities tool, and listed and read the Markdown resources through an ephemeral App Server configuration. Python SDK tests rendered the prompts. Codex prompt rendering and training recommendations have yet to be verified.
 
 On 2026-12-16, a write-enabled local Codex CLI 0.171.0 chat on Windows used GPT-6.2 Sol and the stdio MCP to read an empty profile, save synthetic coaching details, and read them back in the same chat.
 

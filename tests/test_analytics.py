@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -12,6 +12,7 @@ from garmin_performance_mcp.analytics import (
     zone_distribution,
 )
 from garmin_performance_mcp.models import Activity, DateRange, RecoveryDay, normalize_activity
+from garmin_performance_mcp.service import RunningReview, add_matched_hr_comparison
 
 
 def test_volume_week_boundaries_and_weighted_pace():
@@ -118,3 +119,57 @@ def test_comparison_does_not_assume_similar_sessions():
     notes = comparison_notes(rows)
     assert len(notes) == 7
     assert any("Garmin activity types" in note for note in notes)
+
+
+def matched_review(start, end):
+    return RunningReview(
+        retrieved_at_utc=datetime(2026, 4, 1, tzinfo=UTC),
+        period=DateRange(start=start, end=end),
+        granularity="week",
+        volume=[],
+        truncated=False,
+        rows_skipped=0,
+        duplicates=0,
+        frequency=0,
+    )
+
+
+def matched_run(activity_id, day, *, hr=150.0, km=10.0):
+    return Activity(
+        activity_id=activity_id,
+        activity_type="running",
+        local_start=datetime(2026, 3, day, 8),
+        manual=False,
+        distance_km=km,
+        timer_seconds=3000,
+        avg_speed_m_s=3.3,
+        avg_hr_bpm=hr,
+    )
+
+
+def test_matched_hr_windows_drop_the_middle_date_of_an_odd_range():
+    runs = [matched_run(day, day) for day in range(1, 8)]
+    result = matched_review(date(2026, 3, 1), date(2026, 3, 7))
+    add_matched_hr_comparison(result, runs, "running", 150, None)
+    assert result.earlier.sessions == 3
+    assert result.later.sessions == 3
+    assert "2026-03-01 to 2026-03-03 vs 2026-03-05 to 2026-03-07" in result.comparison_scope
+
+    even = matched_review(date(2026, 3, 1), date(2026, 3, 8))
+    add_matched_hr_comparison(even, [*runs, matched_run(8, 8)], "running", 150, None)
+    assert even.earlier.sessions == even.later.sessions == 4
+
+
+def test_matched_hr_gates_include_their_exact_boundaries():
+    runs = [
+        matched_run(1, 1, hr=155),
+        matched_run(2, 2, hr=144.5),
+        matched_run(3, 3, km=12),
+        matched_run(4, 4, km=12.1),
+        matched_run(5, 5, km=8),
+    ]
+    result = matched_review(date(2026, 3, 1), date(2026, 3, 10))
+    add_matched_hr_comparison(result, runs, "running", 150, 10)
+    assert result.earlier.sessions == 3
+    assert result.later.sessions == 0
+    assert result.earlier.paired_heart_rate_bpm.median == 150

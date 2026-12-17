@@ -13,6 +13,7 @@ from garmin_performance_mcp.data import activity_page, validate_range
 from garmin_performance_mcp.garmin import (
     ACTIVITIES_PATH,
     TOKEN_PATH,
+    ZONES_PATH,
     GarminClient,
     GarminError,
     jwt_expiry,
@@ -319,5 +320,105 @@ def test_unexpected_json_null_is_not_no_activity():
             with pytest.raises(GarminError) as caught:
                 await client.get_json(ACTIVITIES_PATH)
             assert caught.value.code == "invalid_response"
+
+    asyncio.run(run())
+
+
+def test_oversized_json_body_is_rejected_at_eight_mib():
+    body = b"[" + b"0," * (4 * 1024 * 1024 + 1) + b"0]"
+
+    def handle(request):
+        if request.method == "POST":
+            return httpx.Response(200, text=jwt(NOW + 120))
+        return httpx.Response(200, stream=httpx.ByteStream(body))
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            client = GarminClient(http, SecretStr("test-key"), clock=lambda: NOW)
+            with pytest.raises(GarminError) as caught:
+                await client.get_json(ZONES_PATH)
+            assert caught.value.code == "invalid_response"
+
+    asyncio.run(run())
+
+
+def test_oversized_token_exchange_body_is_rejected_at_16_kib():
+    def handle(request):
+        return httpx.Response(200, stream=httpx.ByteStream(b"x" * 16_385))
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            client = GarminClient(http, SecretStr("test-key"), clock=lambda: NOW)
+            with pytest.raises(GarminError) as caught:
+                await client.get_json(ACTIVITIES_PATH)
+            assert caught.value.code == "invalid_response"
+
+    asyncio.run(run())
+
+
+def test_empty_json_response_body_returns_none():
+    def handle(request):
+        if request.method == "POST":
+            return httpx.Response(200, text=jwt(NOW + 120))
+        return httpx.Response(204)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            client = GarminClient(http, SecretStr("test-key"), clock=lambda: NOW)
+            assert await client.get_json(ACTIVITIES_PATH) is None
+
+    asyncio.run(run())
+
+
+def test_malformed_json_body_is_reported_as_invalid_response():
+    def handle(request):
+        if request.method == "POST":
+            return httpx.Response(200, text=jwt(NOW + 120))
+        return httpx.Response(200, stream=httpx.ByteStream(b"{not json"))
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            client = GarminClient(http, SecretStr("test-key"), clock=lambda: NOW)
+            with pytest.raises(GarminError) as caught:
+                await client.get_json(ACTIVITIES_PATH)
+            assert caught.value.code == "invalid_response"
+            assert "invalid JSON" in str(caught.value)
+
+    asyncio.run(run())
+
+
+def test_activity_file_without_content_reports_fit_unavailable():
+    def handle(request):
+        if request.method == "POST":
+            return httpx.Response(200, text=jwt(NOW + 120))
+        return httpx.Response(204)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            client = GarminClient(http, SecretStr("test-key"), clock=lambda: NOW)
+            with pytest.raises(GarminError) as caught:
+                await client.download_activity_file(123)
+            assert caught.value.code == "fit_unavailable"
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [(404, "not_found"), (403, "forbidden")],
+)
+def test_client_errors_map_to_stable_codes(status, code):
+    def handle(request):
+        if request.method == "POST":
+            return httpx.Response(200, text=jwt(NOW + 120))
+        return httpx.Response(status, stream=httpx.ByteStream(b"private body"))
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            client = GarminClient(http, SecretStr("test-key"), clock=lambda: NOW)
+            with pytest.raises(GarminError) as caught:
+                await client.get_json(ACTIVITIES_PATH)
+            assert caught.value.code == code
+            assert "private body" not in str(caught.value)
 
     asyncio.run(run())
