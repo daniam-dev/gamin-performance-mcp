@@ -21,7 +21,12 @@ dependencies = [
 garmin-performance-mcp = "garmin_performance_mcp.server:main"
 
 [dependency-groups]
-dev = ["pytest>=9,<10", "ruff>=0.15,<1"]
+dev = [
+    "mypy>=1.19,<2",
+    "pytest>=9,<10",
+    "ruff>=0.15,<1",
+    "types-pyyaml>=6,<7",
+]
 
 [tool.ruff]
 target-version = "py311"
@@ -32,3 +37,8 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src"]
+ignore_missing_imports = true

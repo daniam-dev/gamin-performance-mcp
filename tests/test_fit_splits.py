@@ -121,7 +121,7 @@ def test_elapsed_fallback_retains_exact_boundary_and_withholds_sparse_pulse():
     assert split.duration_seconds == 250
     assert split.hr_coverage_percent == 2
     assert split.avg_hr_bpm is None
-    assert any("Stationary time" in note for note in result.limitations)
+    assert any("Active time after the last split boundary" in note for note in result.limitations)
 
 
 def test_pulse_is_weighted_by_elapsed_samples_and_divided_at_boundary():
@@ -129,6 +129,34 @@ def test_pulse_is_weighted_by_elapsed_samples_and_divided_at_boundary():
     result = kilometer_splits(messages, 42, RETRIEVED)
     assert [row.avg_hr_bpm for row in result.splits] == [135, 170]
     assert [row.hr_coverage_percent for row in result.splits] == [100, 100]
+
+
+def test_standing_after_a_partial_kilometer_stays_outside_the_last_split():
+    running = [(t, 10 * t, None) for t in range(0, 151, 10)]
+    standing = [(t, 1500, None) for t in range(160, 451, 10)]
+    messages = workout(running + standing, events=[(0, "start"), (450, "stop_all")], timer=450)
+    result = kilometer_splits(messages, 42, RETRIEVED)
+    assert [(row.distance_m, row.duration_seconds) for row in result.splits] == [
+        (1000, 100),
+        (500, 50),
+    ]
+    assert result.splits[-1].pace_s_km == 100
+    assert any("Active time after the last split boundary" in note for note in result.limitations)
+
+
+def test_final_tail_shorter_than_fifty_meters_gets_no_split():
+    running = [(t, 10 * t, None) for t in range(0, 101, 10)]
+    messages = workout(running + [(105, 1000.4, None)])
+    result = kilometer_splits(messages, 42, RETRIEVED)
+    assert [row.distance_m for row in result.splits] == [1000]
+    assert result.distance_m == 1000.4
+    assert any("final 0.4 m is shorter than 50 m" in note for note in result.limitations)
+
+
+def test_short_activity_keeps_its_only_partial_split():
+    messages = workout([(0, 0, None), (10, 30, None)])
+    result = kilometer_splits(messages, 42, RETRIEVED)
+    assert [(row.distance_m, row.partial) for row in result.splits] == [(30, True)]
 
 
 @pytest.mark.parametrize(

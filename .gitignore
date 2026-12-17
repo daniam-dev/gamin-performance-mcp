@@ -11,3 +11,5 @@ __pycache__/
 dist/
 *.fit
 *.sqlite*
+.coverage
+.mypy_cache/

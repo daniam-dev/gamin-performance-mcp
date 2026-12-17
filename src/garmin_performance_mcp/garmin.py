@@ -61,7 +61,11 @@ def retry_after(value: str | None, now: float, fallback: float) -> float:
     try:
         if value.isascii() and value.isdecimal():
             return float(int(value))
-        return max(0, parsedate_to_datetime(value).timestamp() - now)
+        parsed = parsedate_to_datetime(value)
+        # RFC 5322 "-0000" yields a naive datetime; HTTP dates are always UTC.
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return max(0, parsed.timestamp() - now)
     except (ValueError, TypeError, OverflowError, OSError):
         return fallback
 

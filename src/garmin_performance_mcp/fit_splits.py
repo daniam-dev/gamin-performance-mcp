@@ -7,7 +7,7 @@ from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from io import BytesIO
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from garmin_fit_sdk import Decoder, Stream
 from pydantic import BaseModel
@@ -20,6 +20,7 @@ MAX_FIT_MESSAGES = 100_000
 MAX_DISTANCE_M = 500_000
 MAX_HR_GAP_SECONDS = 15
 MIN_HR_COVERAGE = 0.5
+MIN_PARTIAL_M = 50
 KM_M = 1_000
 TIMER_STOPS = {"stop", "stop_all", "stop_disable", "stop_disable_all"}
 
@@ -125,7 +126,7 @@ def decode_activity(content: bytes) -> dict[str, list[dict[str, Any]]]:
     file_ids = messages.get("file_id_mesgs", [])
     if len(file_ids) != 1 or file_ids[0].get("type") != "activity":
         raise FitError("fit_unavailable", "The original FIT does not describe one activity.")
-    return messages
+    return cast(dict[str, list[dict[str, Any]]], messages)
 
 
 def fit_time(value: Any) -> float | None:
@@ -215,12 +216,14 @@ def distance_anchors(
 
 def split_edges(
     anchors: list[tuple[float, float]], timer: Timer
-) -> tuple[list[float], list[float], bool]:
+) -> tuple[list[float], list[float], bool, float]:
+    """Return split boundary times and distances, a sparse flag and the omitted tail in m."""
     start_at, _ = anchors[0]
     times = [timer.at(start_at)]
     distances = [0.0]
     target = KM_M
     sparse = False
+    last_advance = times[0]
     for (before_at, before_m), (after_at, after_m) in zip(anchors, anchors[1:], strict=False):
         if after_m < before_m:
             raise FitError("fit_insufficient", "The FIT cumulative distance decreases or resets.")
@@ -229,19 +232,24 @@ def split_edges(
         before, after = timer.at(before_at), timer.at(after_at)
         if after <= before:
             raise FitError("fit_insufficient", "The FIT distance advances outside timer intervals.")
+        last_advance = after
         while target <= after_m:
             fraction = (target - before_m) / (after_m - before_m)
             times.append(before + fraction * (after - before))
             distances.append(float(target))
             sparse |= after - before > 30 and fraction < 1
             target += KM_M
-    last_at, last_m = anchors[-1]
+    last_m = anchors[-1][1]
     if not last_m:
         raise FitError("fit_insufficient", "The FIT does not record any positive distance.")
-    if last_m > distances[-1]:
+    tail = last_m - distances[-1]
+    if tail > 0 and len(distances) > 1 and tail < MIN_PARTIAL_M:
+        return times, distances, sparse, tail
+    if tail > 0:
+        # End the partial split when distance last advanced, so a final stop stays outside it.
         distances.append(last_m)
-        times.append(timer.at(last_at))
-    return times, distances, sparse
+        times.append(last_advance)
+    return times, distances, sparse, 0.0
 
 
 def heart_rate_by_split(
@@ -293,11 +301,13 @@ def kilometer_splits(
         limitations.append(
             "FIT timer events were unusable. Pace uses elapsed time, including any pauses."
         )
-    times, distances, sparse = split_edges(anchors, timer)
-    if timer.at(last_at) - times[-1] > 1:
+    times, distances, sparse, omitted_m = split_edges(anchors, timer)
+    if omitted_m:
         limitations.append(
-            "Stationary time after the last complete kilometer is outside the splits."
+            f"The final {omitted_m:.1f} m is shorter than {MIN_PARTIAL_M} m and has no split."
         )
+    if timer.at(last_at) - times[-1] > 1:
+        limitations.append("Active time after the last split boundary is outside the splits.")
     if sparse:
         limitations.append(
             "A kilometer boundary was interpolated over more than 30 active seconds."

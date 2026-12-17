@@ -108,14 +108,15 @@ def volume_periods(
                 current.distance_km, previous.distance_km
             )
     for index in range(3, len(result)):
-        window = result[index - 3 : index + 1]
-        if all(
-            row.full_calendar_period
+        totals = [
+            row.distance_km
+            for row in result[index - 3 : index + 1]
+            if row.full_calendar_period
             and row.distance_km is not None
             and row.distance_samples == row.sessions
-            for row in window
-        ):
-            result[index].rolling_four_period_distance_km = mean(row.distance_km for row in window)
+        ]
+        if len(totals) == 4:
+            result[index].rolling_four_period_distance_km = mean(totals)
     return result
 
 

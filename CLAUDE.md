@@ -23,7 +23,7 @@ Keep HTTP, normalization, analysis and MCP transport separate. Prefer typed Pyth
 
 | Change | Run |
 | --- | --- |
-| Any Python | `uv run --locked ruff check`, `uv run --locked ruff format --check`, `uv run --locked pytest` |
+| Any Python | `uv run --locked ruff check`, `uv run --locked ruff format --check`, `uv run --locked mypy`, `uv run --locked pytest` |
 | Dependencies | `uv lock`, then `uv sync --locked` and the Python checks |
 | Garmin client, auth or FIT download | Python checks, a review by the `security-reviewer` agent and, with Dani's key, `/live-smoke` |
 | Calculations | Python checks, regression tests with synthetic data and a review by the `sports-science-specialist` agent |
@@ -31,7 +31,7 @@ Keep HTTP, normalization, analysis and MCP transport separate. Prefer typed Pyth
 | Plugin packaging | `claude plugin validate .` and a local install (see the README) |
 | Docs only | Check links and the editorial reference |
 
-The `/verify` skill runs the Python checks.
+The `/verify` skill runs the Python checks. On Windows, a running server holds `.venv/Scripts/garmin-performance-mcp.exe`, so start dev servers with `python -m garmin_performance_mcp` (as `.mcp.json` does) and add `--no-sync` to `uv run` if an open session still locks the file.
 
 ## What to update
 

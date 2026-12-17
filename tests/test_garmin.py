@@ -167,6 +167,8 @@ def test_cooldown_and_allowlist_block_requests():
 def test_retry_after_date_and_reject_nonfinite_token():
     assert retry_after("Fri, 15 Jan 2027 08:00:10 GMT", NOW, 1) == 10
     assert retry_after("invalid", NOW, 1) == 1
+    # "-0000" parses as a naive datetime; it must not depend on the machine's timezone.
+    assert retry_after("Fri, 15 Jan 2027 08:00:10 -0000", NOW, 1) == 10
     with pytest.raises(GarminError):
         jwt_expiry(jwt(float("inf")))
 

@@ -160,13 +160,15 @@ def normalize_activity(
     if isinstance(zone_name, str) and len(zone_name) < 128:
         with suppress(ValueError, ZoneInfoNotFoundError):
             zone = ZoneInfo(zone_name)
-    if utc and (effective_zone := zone or fallback_zone):
+    # local_start is always the naive wall-clock time; timezone names its zone when known.
+    if local is not None and local.tzinfo is not None:
         with suppress(OverflowError, ValueError):
-            converted = utc.astimezone(effective_zone)
-            if local is None or (
-                zone and local.tzinfo is None and local == converted.replace(tzinfo=None)
-            ):
-                local, zone = converted, effective_zone
+            local = local.astimezone(zone) if zone else local
+        local = local.replace(tzinfo=None)
+    if local is None and utc and (effective_zone := zone or fallback_zone):
+        with suppress(OverflowError, ValueError):
+            local = utc.astimezone(effective_zone).replace(tzinfo=None)
+            zone = effective_zone
     distance_m = number(summary.get("distance"))
     zone_times = [number(summary.get(f"hrTimeInZone_{idx}")) for idx in range(1, 6)]
     splits = row.get("splitSummaries")

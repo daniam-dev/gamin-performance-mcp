@@ -2,7 +2,7 @@
   "mcpServers": {
     "garmin_performance": {
       "command": "uv",
-      "args": ["run", "--locked", "--env-file", ".env", "garmin-performance-mcp"]
+      "args": ["run", "--locked", "--env-file", ".env", "python", "-m", "garmin_performance_mcp"]
     }
   }
 }

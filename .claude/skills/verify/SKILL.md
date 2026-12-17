@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run the project's lint, format and test checks before committing a change to Garmin Performance MCP.
+description: Run the project's lint, format, type and test checks before committing a change to Garmin Performance MCP.
 ---
 
 # Verify
@@ -10,6 +10,7 @@ Run from the repository root and report each result.
 ```sh
 uv run --locked ruff check
 uv run --locked ruff format --check
+uv run --locked mypy
 uv run --locked pytest
 ```
 

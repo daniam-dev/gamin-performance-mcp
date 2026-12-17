@@ -12,7 +12,9 @@
         "--locked",
         "--env-file",
         ".env",
-        "garmin-performance-mcp"
+        "python",
+        "-m",
+        "garmin_performance_mcp"
       ],
       "port": 6274
     }

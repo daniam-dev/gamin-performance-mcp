@@ -34,7 +34,8 @@ fall back to the daily minimum, so its series does not yield a resting-HR change
 Zone percentages are computed only when all five published durations are present.
 Kilometer splits use recorded FIT distance and interpolate crossings over the active timer.
 Pace uses elapsed time if timer events are unusable. Mean HR is time-weighted and withheld
-where coverage is below 50%. The final distance can be a partial kilometer.
+where coverage is below 50%. The final distance can be a partial kilometer; a remainder under
+50 m gets no split and is listed in the limitations.
 See docs/sports-science.md for formulas and references.
 """
 

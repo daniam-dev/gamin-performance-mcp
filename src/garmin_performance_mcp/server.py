@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 from zoneinfo import ZoneInfo
 
 from mcp.server import MCPServer
@@ -104,7 +104,7 @@ server = GarminMCPServer("Garmin Performance MCP", instructions=COACHING, lifesp
 
 
 def client_for(ctx: Context) -> GarminClient:
-    state: State = ctx.request_context.lifespan_context
+    state = cast(State, ctx.request_context.lifespan_context)
     if state.client is None:
         raise ToolError(f"invalid_config: {state.key_error}")
     return state.client

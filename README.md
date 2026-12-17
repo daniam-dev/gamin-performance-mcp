@@ -61,7 +61,7 @@ uv run --locked --env-file .env garmin-performance-mcp --smoke
 
 Omit `--env-file .env` if you already exported the variable. An accepted empty search still proves the authenticated endpoint works.
 
-Claude Code opened in the checkout starts the server from the project's `.mcp.json`, which runs `uv run --locked --env-file .env garmin-performance-mcp`. The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) configuration in `.claude/launch.json` lets you call the tools by hand. It needs Node.js.
+Claude Code opened in the checkout starts the server from the project's `.mcp.json`, which runs `uv run --locked --env-file .env python -m garmin_performance_mcp`. The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) configuration in `.claude/launch.json` lets you call the tools by hand. It needs Node.js.
 
 ## Tools
 
@@ -73,7 +73,7 @@ Whether a client surfaces prompts or reads resources depends on that client. For
 | `get_athlete_context` | Local goals, training and preferences, initially empty. Requires no key. |
 | `get_activities` | Paginated summaries with reported HR-zone time when present. Set `running_only=false` for all sports. |
 | `analyze_activity` | Session metrics and pace, with optional session-RPE load using athlete-supplied CR10. |
-| `get_activity_splits` | Kilometer splits from the original FIT, including pace, heart rate, pulse coverage and the last partial kilometer. |
+| `get_activity_splits` | Kilometer splits from the original FIT, including pace, heart rate, pulse coverage and the last partial kilometer. A final remainder under 50 m gets no split. |
 | `compare_activities` | Two to five sessions and flags for type, volume, climbing, mean HR and pauses. |
 | `get_running_review` | Weekly or monthly volume up to 366 dates, with an optional matched-HR comparison. |
 | `get_recovery_review` | Seven completed dates against the preceding 28 for sleep and overnight HRV, plus recent wellness. |
