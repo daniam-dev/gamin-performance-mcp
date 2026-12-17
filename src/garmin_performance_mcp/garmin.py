@@ -24,6 +24,8 @@ SLEEP_PATH = "/sleep-service/sleep/dailySleepSummariesByDate"
 HRV_PATH = "/hrv-service/hrv/daily/{start}/{end}"
 DAILY_PATH = "/usersummary-service/v2/dailysummaries"
 ZONES_PATH = "/biometric-service/heartRateZones/v2"
+# Upper bound on the local cooldown a 429 Retry-After can impose, in seconds.
+MAX_COOLDOWN_S = 300.0
 DETAIL_ID = re.compile(r"/activity-service/activity/[1-9][0-9]{0,18}")
 HRV_RANGE = re.compile(r"/hrv-service/hrv/daily/[0-9-]{10}/[0-9-]{10}")
 JWT = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
@@ -161,7 +163,7 @@ class GarminClient:
                     return response
                 delay = retry_after(response.headers.get("Retry-After"), self._clock(), delay)
                 if status == 429:
-                    self._retry_at = max(self._retry_at, self._clock() + delay)
+                    self._retry_at = max(self._retry_at, self._clock() + min(delay, MAX_COOLDOWN_S))
                     if attempt == 2 or delay > 5:
                         raise GarminError(
                             "rate_limit", "Garmin rate limit reached. Retry after the cooldown."

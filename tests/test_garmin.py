@@ -12,6 +12,7 @@ from pydantic import SecretStr
 from garmin_performance_mcp.data import activity_page, validate_range
 from garmin_performance_mcp.garmin import (
     ACTIVITIES_PATH,
+    MAX_COOLDOWN_S,
     TOKEN_PATH,
     ZONES_PATH,
     GarminClient,
@@ -160,6 +161,35 @@ def test_cooldown_and_allowlist_block_requests():
                 with pytest.raises(GarminError) as caught:
                     await client.get_json(ACTIVITIES_PATH)
                 assert caught.value.code == "rate_limit"
+
+    asyncio.run(run())
+    assert count == 2
+
+
+def test_huge_retry_after_cooldown_is_capped():
+    count = 0
+    now = [NOW]
+
+    def handle(request):
+        nonlocal count
+        if request.method == "POST":
+            return httpx.Response(200, text=jwt(NOW + 3600))
+        count += 1
+        if count == 1:
+            return httpx.Response(429, headers={"Retry-After": "86400"})
+        return httpx.Response(200, json=[])
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
+            client = GarminClient(http, SecretStr("test-key"), clock=lambda: now[0])
+            with pytest.raises(GarminError) as caught:
+                await client.get_json(ACTIVITIES_PATH)
+            assert caught.value.code == "rate_limit"
+            now[0] += MAX_COOLDOWN_S - 1
+            with pytest.raises(GarminError):
+                await client.get_json(ACTIVITIES_PATH)
+            now[0] += 1
+            assert await client.get_json(ACTIVITIES_PATH) == []
 
     asyncio.run(run())
     assert count == 2
