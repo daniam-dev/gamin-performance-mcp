@@ -20,8 +20,18 @@ from pydantic import BaseModel, Field, ValidationError
 from . import body_log
 from .analytics import ZoneDistribution, comparison_notes, zone_distribution
 from .body_log import ManualBodyMeasurement, bounded
-from .coaching import CAPABILITIES, COACHING, METHODS
-from .config import AthleteContext, ConfigError, api_key, athlete_context
+from .coaching import CAPABILITIES, COACHING, GET_TO_KNOW_ME, METHODS
+from .config import (
+    Athlete,
+    AthleteContext,
+    ConfigError,
+    ShortText,
+    TargetEvent,
+    Training,
+    api_key,
+    athlete_context,
+    save_athlete_context,
+)
 from .data import activity_detail, activity_page, configured_zones, validate_range
 from .fit_splits import FitError, KilometerSplits, decode_activity, kilometer_splits
 from .garmin import ZONES_PATH, GarminClient, GarminError, create_http_client
@@ -155,6 +165,49 @@ def get_data_capabilities() -> Capabilities:
 def get_athlete_context() -> AthleteContext:
     """Read optional local goals, training context and preferences supplied by the athlete."""
     return context_for_tool()
+
+
+@server.tool(annotations=LOCAL_WRITE)
+def save_athlete_profile(
+    athlete: Athlete | None = None,
+    goals: Annotated[list[ShortText], Field(max_length=10)] | None = None,
+    target_events: Annotated[list[TargetEvent], Field(max_length=5)] | None = None,
+    training: Training | None = None,
+    health_considerations: Annotated[list[ShortText], Field(max_length=10)] | None = None,
+    preferences: Annotated[list[ShortText], Field(max_length=10)] | None = None,
+) -> AthleteContext:
+    """Save durable goals, events, schedule and preferences the athlete gave or confirmed.
+
+    Omitted sections stay as they are. A list replaces the saved list, so send the full list,
+    or an empty one to clear it. In athlete and training, only the fields sent change; send null
+    to clear a training field. Save only what the athlete confirmed. Keep Garmin measurements
+    and passing feelings out. Write health considerations as brief functional limits in the
+    athlete's words, such as "knee pain on long descents", with no diagnoses, medications,
+    names or identifiers. The profile is a local file returned to the assistant in each chat.
+    """
+    update: dict[str, object] = {}
+    for section, value in (("athlete", athlete), ("training", training)):
+        if value is not None:
+            update[section] = value.model_dump(mode="json", exclude_unset=True)
+    for section, items in (
+        ("goals", goals),
+        ("target_events", target_events),
+        ("health_considerations", health_considerations),
+        ("preferences", preferences),
+    ):
+        if items is not None:
+            update[section] = [
+                item.model_dump(mode="json", exclude_unset=True)
+                if isinstance(item, BaseModel)
+                else item
+                for item in items
+            ]
+    if not update:
+        raise ToolError("invalid_input: Supply at least one profile section to save.")
+    try:
+        return save_athlete_context(update)
+    except ConfigError as exc:
+        raise ToolError(f"invalid_config: {exc}") from None
 
 
 @server.tool(annotations=READ_ONLY)
@@ -415,6 +468,11 @@ def methodology_resource() -> str:
 @server.resource("garmin://coaching", mime_type="text/markdown")
 def coaching_resource() -> str:
     return COACHING
+
+
+@server.prompt()
+def get_to_know_me() -> str:
+    return GET_TO_KNOW_ME + "\n\n" + COACHING
 
 
 @server.prompt()

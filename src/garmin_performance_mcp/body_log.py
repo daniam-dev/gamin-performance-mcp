@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import threading
 from datetime import date, time
 from pathlib import Path
@@ -23,7 +22,7 @@ from pydantic import (
     model_validator,
 )
 
-from .config import ConfigError, config_dir
+from .config import ConfigError, config_dir, write_private_file
 
 MAX_LOG_BYTES = 2 * 1024 * 1024
 MAX_LOG_ENTRIES = 5000
@@ -150,25 +149,7 @@ def write_log(log: BodyLog) -> None:
     content = (log.model_dump_json(indent=2, exclude_none=True) + "\n").encode("utf-8")
     if len(content) > MAX_LOG_BYTES:
         raise ConfigError("The local body measurement log is full (2 MiB).")
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        handle, temporary = tempfile.mkstemp(prefix=".body-measurements-", dir=path.parent)
-        try:
-            try:
-                stream = os.fdopen(handle, "wb")
-            except BaseException:
-                os.close(handle)
-                raise
-            with stream:
-                stream.write(content)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, path)
-        except BaseException:
-            Path(temporary).unlink(missing_ok=True)
-            raise
-    except (OSError, RuntimeError):
-        raise ConfigError("The local body measurement log could not be saved.") from None
+    write_private_file(path, content, "The local body measurement log could not be saved.")
 
 
 def record(entry: ManualBodyMeasurement) -> tuple[bool, int]:

@@ -21,7 +21,11 @@ def test_stdio_tools_resources_prompts_and_errors(monkeypatch, tmp_path, mode):
             assert "get_activity_splits" in tools
             assert tools["get_body_composition"].annotations.read_only_hint
             assert tools["get_body_composition"].output_schema is not None
-            for name in ("record_body_measurement", "delete_body_measurement"):
+            for name in (
+                "record_body_measurement",
+                "delete_body_measurement",
+                "save_athlete_profile",
+            ):
                 annotations = tools[name].annotations
                 assert not annotations.read_only_hint and annotations.destructive_hint
                 assert annotations.open_world_hint is False
@@ -49,6 +53,7 @@ def test_stdio_tools_resources_prompts_and_errors(monkeypatch, tmp_path, mode):
                 "timezone": "UTC",
                 "preferred_language": "es",
                 "units": "metric",
+                "birth_year": None,
             }
             assert context.structured_content["goals"] == []
             assert context.structured_content["preferences"] == []
@@ -64,6 +69,22 @@ def test_stdio_tools_resources_prompts_and_errors(monkeypatch, tmp_path, mode):
             assert context.structured_content["goals"] == ["Build endurance"]
             assert context.structured_content["training"]["running_sessions_per_week"] == 4
             assert context.structured_content["training"]["strength_sessions_per_week"] is None
+
+            saved = await client.call_tool(
+                "save_athlete_profile",
+                {
+                    "target_events": [{"distance_km": 21.1, "priority": "A"}],
+                    "training": {"strength_sessions_per_week": 2},
+                },
+            )
+            assert not saved.is_error
+            context = await client.call_tool("get_athlete_context")
+            assert context.structured_content["goals"] == ["Build endurance"]
+            assert context.structured_content["target_events"][0]["priority"] == "A"
+            assert context.structured_content["training"]["running_sessions_per_week"] == 4
+            assert context.structured_content["training"]["strength_sessions_per_week"] == 2
+            onboarding = await client.get_prompt("get_to_know_me")
+            assert "save_athlete_profile" in onboarding.messages[0].content.text
 
             missing = await client.call_tool("get_activities")
             assert missing.is_error

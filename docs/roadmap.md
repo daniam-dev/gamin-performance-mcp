@@ -6,7 +6,7 @@
 - Local stdio tools for activities, running progress, recovery, heart-rate zone settings and weight with smart-scale body composition, plus a local log for readings from scales that do not sync to Garmin.
 - A Claude Code plugin marketplace and a generic MCP client configuration that install from a Git clone, with user configuration stored outside the code. Earlier packaging as a Codex plugin was replaced.
 - On-demand original FIT decoding for kilometer pace, heart rate and measurement coverage.
-- Coaching prompts, a methodology resource and a local athlete profile that the assistant fills during coaching chats.
+- Coaching prompts, a methodology resource and a local athlete profile that the assistant fills during a get-to-know session (`get_to_know_me`) and saves with `save_athlete_profile`.
 - Public Garmin capability mapping, scientific methods and project agents for review.
 
 ## Validation
@@ -22,6 +22,8 @@ On 2026-12-16, an authenticated account verified the activity smoke command, act
 The weight and body composition route (`get_body_composition`, added on 2026-12-18) is documented and covered by synthetic tests only (82 tests passed on 2026-12-18). A live check must confirm the weight unit (Swagger says kg) and the units of `muscleMass` and `boneMass`, which Swagger leaves unstated.
 
 The local body log (`record_body_measurement`, `delete_body_measurement` and `get_body_composition` with `source`, added on 2026-12-18) is covered by synthetic tests and a Python SDK stdio test that saves an entry and reads it back (95 tests passed on 2026-12-18). Saving readings from a screenshot in Claude Desktop has not been tried yet.
+
+The get-to-know prompt and `save_athlete_profile` (added on 2026-12-18) are covered by synthetic tests and a Python SDK stdio test that saves a profile, merges it with an existing one and reads it back (104 tests passed on 2026-12-18). A full interview in Claude Desktop or Claude Code has not been run yet.
 
 Claude Code has not been verified yet. Pending checks: tool discovery and calls over the project `.mcp.json`, the athlete-profile flow, and a plugin install from a local path and from GitHub. `uvx --from git+https://…` fails against this repository because uv's Git cache cannot fetch SHA-256 repositories; a plain `git clone` followed by `uv run --project` works (checked on 2026-12-17 with uv 0.13.16 and Git 2.52 on Windows, without a key).
 

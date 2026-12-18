@@ -80,7 +80,7 @@ Open a new chat or session and ask in your own words. The client picks the tools
 - "How have my weight and body fat changed over the last three months?"
 - "Save today's reading from my scale: 72.4 kg, 18.1 % body fat." You can also attach a screenshot of the scale app; Claude reads the values back for you to confirm before saving.
 
-For advice tied to your goals, ask Claude to set up your training profile (see [Athlete profile](#athlete-profile)). If a tool reports an error, see [Privacy and troubleshooting](#privacy-and-troubleshooting).
+For advice tied to your goals, start with a short get-to-know session: pick the `get_to_know_me` prompt if your client lists prompts, or just say "let's get to know each other" (see [Athlete profile](#athlete-profile)). If a tool reports an error, see [Privacy and troubleshooting](#privacy-and-troubleshooting).
 
 ## Run from a checkout
 
@@ -109,7 +109,8 @@ Whether a client surfaces prompts or reads resources depends on that client. For
 | Tool | Result |
 | --- | --- |
 | `get_data_capabilities` | Supported fields and documentation status. Requires no key. |
-| `get_athlete_context` | Local goals, training and preferences, initially empty. Requires no key. |
+| `get_athlete_context` | Local goals, target events, training, health considerations and preferences, initially empty. Requires no key. |
+| `save_athlete_profile` | Saves the profile sections the athlete gave or confirmed and leaves the rest unchanged. Requires no key. |
 | `get_activities` | Paginated summaries with reported HR-zone time when present. Set `running_only=false` for all sports. |
 | `analyze_activity` | Session metrics and pace, with optional session-RPE load using athlete-supplied CR10. |
 | `get_activity_splits` | Kilometer splits from the original FIT, including pace, heart rate, pulse coverage and the last partial kilometer. A final remainder under 50 m gets no split. |
@@ -121,7 +122,7 @@ Whether a client surfaces prompts or reads resources depends on that client. For
 | `record_body_measurement` | Saves one reading from a scale that does not sync to Garmin in the local body log. A reading with the same date and time is replaced. Nothing is sent to Garmin. |
 | `delete_body_measurement` | Removes one saved reading by date and time from the local body log. |
 
-Prompts are `analyze_latest_run`, `review_running_progress` and `recommend_today_training`. Resources are `garmin://coaching`, `garmin://methodology` and `garmin://capabilities`.
+Prompts are `get_to_know_me`, `analyze_latest_run`, `review_running_progress` and `recommend_today_training`. Resources are `garmin://coaching`, `garmin://methodology` and `garmin://capabilities`.
 
 - «Analiza mi última carrera y dime qué podría mejorar».
 - «Dame los parciales de mi última carrera con ritmo y pulso por kilómetro».
@@ -132,13 +133,16 @@ Prompts are `analyze_latest_run`, `review_running_progress` and `recommend_today
 
 ## Athlete profile
 
-Start a chat and ask for personalized training advice. The assistant reads the profile through `get_athlete_context` and asks for any planning details it still needs. With an installed copy, it saves the goals and usual schedule you provide in `~/.garmin-performance-mcp/athlete.yaml`. When you run from a checkout, the profile is `athlete.yaml` in the server's working directory and Git ignores it. The profile starts empty, and the MCP rereads it on each call.
+The first time, run the `get_to_know_me` prompt or say "let's get to know each other". The assistant reads the saved profile and, if Garmin is connected, your recent activities, zones and body composition, so it does not ask what the data already shows. It asks once about warning signs that call for a clinician first, then two or three questions at a time about goals and events, recent running, injuries, strength work, availability and preferences. You can skip any question. Before saving, it summarizes the answers for you to confirm, then saves them with `save_athlete_profile`. The previous version is kept as `athlete.yaml.bak`.
+
+The profile is a local file, not the client's own memory, so it works in any client and chat. The assistant reads it with `get_athlete_context` at the start of a coaching chat. Ask it to update the profile whenever your goals or schedule change. With an installed copy the file is `~/.garmin-performance-mcp/athlete.yaml`. When you run from a checkout, the profile is `athlete.yaml` in the server's working directory and Git ignores it. Saving rewrites the file, so comments you add by hand are not kept.
 
 All profile sections are optional.
 
-- `goals` and `preferences` are lists of short text entries.
-- `training` can contain `running_sessions_per_week` and `strength_sessions_per_week` as counts, `preferred_training_days` as a list, and `availability` and `experience` as text. Use `preferences` for constraints such as a minimum number of weekly sessions.
-- `athlete` can contain `timezone`, `preferred_language` and `units`. The defaults are UTC, Spanish and metric units. The timezone sets date defaults and fills missing activity-local time when Garmin supplies a UTC timestamp.
+- `goals`, `preferences` and `health_considerations` are lists of short text entries. Health considerations are your own description, such as a past injury, not a diagnosis.
+- `target_events` lists up to five events, each with optional `name`, `event_date`, `distance_km`, `elevation_gain_m`, `target_time` (`H:MM:SS`, or `M:SS` for short events; quote it in a hand-edited file) and `priority` (`A`, `B` or `C`).
+- `training` can contain `running_sessions_per_week` and `strength_sessions_per_week` as counts, `preferred_training_days` as a list, and `availability`, `experience`, `strength_experience` and `equipment` as text. Use `preferences` for constraints such as a minimum number of weekly sessions.
+- `athlete` can contain `timezone`, `preferred_language`, `units` and an optional `birth_year`. The defaults are UTC, Spanish and metric units. The timezone sets date defaults and fills missing activity-local time when Garmin supplies a UTC timestamp.
 
 For a manual setup, `GARMIN_CONFIG_DIR` selects a directory containing `garmin-api-key` and `athlete.yaml`. `GARMIN_API_KEY` supplied to the server takes precedence over the key file. `GARMIN_ATHLETE_FILE` selects an explicit profile path. To reuse a checkout profile in an installed copy, copy `athlete.yaml` into the home configuration directory through your local file manager.
 

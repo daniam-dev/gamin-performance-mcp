@@ -15,3 +15,5 @@ dist/
 .mypy_cache/
 body-measurements*.json
 .body-measurements-*
+.athlete-*
+athlete.yaml.bak
