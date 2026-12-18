@@ -25,6 +25,8 @@ The local body log (`record_body_measurement`, `delete_body_measurement` and `ge
 
 The get-to-know prompt and `save_athlete_profile` (added on 2026-12-18) are covered by synthetic tests and a Python SDK stdio test that saves a profile, merges it with an existing one and reads it back (104 tests passed on 2026-12-18). A full interview in Claude Desktop or Claude Code has not been run yet.
 
+The copy-paste install prompt in [install-with-ai.md](install-with-ai.md) (added on 2026-12-18) has not been run end to end by an assistant yet. Its commands were checked on Windows on 2026-12-18: `garmin-performance-mcp --help` runs from a clone, and the `claude mcp add` syntax matches the installed Claude Code CLI help.
+
 Claude Code has not been verified yet. Pending checks: tool discovery and calls over the project `.mcp.json`, the athlete-profile flow, and a plugin install from a local path and from GitHub. `uvx --from git+https://…` fails against this repository because uv's Git cache cannot fetch SHA-256 repositories; a plain `git clone` followed by `uv run --project` works (checked on 2026-12-17 with uv 0.13.16 and Git 2.52 on Windows, without a key).
 
 ## Deferred

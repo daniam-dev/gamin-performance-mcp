@@ -15,6 +15,8 @@ The server runs on your computer and talks to the client over `stdio`, so only c
 
 ## Install
 
+**Fastest way:** copy the prompt in [Install with your AI assistant](docs/install-with-ai.md) into Claude Code or any AI chat. Claude Code runs the steps after you approve each command; a chat-only assistant explains them and gives you one command at a time. The manual steps follow.
+
 ### 1. Prepare uv and the Garmin key
 
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads). Run `uv --version` in a new terminal to check that the client will find `uv` on its `PATH`.
@@ -44,7 +46,7 @@ Claude Code clones `main`, so review the source before installing. To install fr
    git clone https://github.com/daniam-dev/gamin-performance-mcp
    ```
 
-2. In the Claude Desktop app, open **Settings → Developer → Edit Config**. This opens `claude_desktop_config.json` (`%APPDATA%\Claude\` on Windows, `~/Library/Application Support/Claude/` on macOS).
+2. In the Claude Desktop app, open **Settings → Developer → Edit Config**. This opens `claude_desktop_config.json`, usually in `%APPDATA%\Claude\` on Windows and `~/Library/Application Support/Claude/` on macOS. The Microsoft Store version can keep it under `%LOCALAPPDATA%` instead (one install tested on 2026-12-18 used `%LOCALAPPDATA%\Claude-Data\<package id>\`), so open it with the button rather than by path. If **Developer** is missing, enable it from the window menu with **Help → Troubleshooting → Enable Developer Mode** and restart the app.
 3. Add the server under `mcpServers`, replacing the path with the absolute path of your clone. In JSON, write Windows backslashes twice (`C:\\Users\\you\\gamin-performance-mcp`) or use forward slashes.
 
    ```json
