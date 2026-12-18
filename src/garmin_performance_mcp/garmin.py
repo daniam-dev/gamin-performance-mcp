@@ -24,10 +24,13 @@ SLEEP_PATH = "/sleep-service/sleep/dailySleepSummariesByDate"
 HRV_PATH = "/hrv-service/hrv/daily/{start}/{end}"
 DAILY_PATH = "/usersummary-service/v2/dailysummaries"
 ZONES_PATH = "/biometric-service/heartRateZones/v2"
+WEIGHT_PATH = "/weight-service/weight/all/{start}/{end}"
 # Upper bound on the local cooldown a 429 Retry-After can impose, in seconds.
 MAX_COOLDOWN_S = 300.0
 DETAIL_ID = re.compile(r"/activity-service/activity/[1-9][0-9]{0,18}")
 HRV_RANGE = re.compile(r"/hrv-service/hrv/daily/[0-9-]{10}/[0-9-]{10}")
+ISO_DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
+WEIGHT_RANGE = re.compile(rf"/weight-service/weight/all/{ISO_DATE}/{ISO_DATE}")
 JWT = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 RETRIABLE = {408, 429, 500, 502, 503, 504}
 # Credential failures that no retry or other data source can work around.
@@ -203,6 +206,7 @@ class GarminClient:
             path not in {ACTIVITIES_PATH, SLEEP_PATH, DAILY_PATH, ZONES_PATH}
             and not DETAIL_ID.fullmatch(path)
             and not HRV_RANGE.fullmatch(path)
+            and not WEIGHT_RANGE.fullmatch(path)
         ):
             raise GarminError(
                 "unsupported", "This Garmin endpoint is outside the read-only allowlist."

@@ -19,6 +19,8 @@ def test_stdio_tools_resources_prompts_and_errors(monkeypatch, tmp_path, mode):
             assert client.instructions and "Read athlete context" in client.instructions[:512]
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             assert "get_activity_splits" in tools
+            assert tools["get_body_composition"].annotations.read_only_hint
+            assert tools["get_body_composition"].output_schema is not None
             activities = tools["get_activities"]
             assert "ctx" not in activities.input_schema["properties"]
             assert activities.output_schema is not None

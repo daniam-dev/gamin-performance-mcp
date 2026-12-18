@@ -3,7 +3,7 @@
 ## Implemented
 
 - Official Personal API key exchange, automatic token renewal, bounded auth and GET requests.
-- Local stdio tools for activities, running progress, recovery and heart-rate zone settings.
+- Local stdio tools for activities, running progress, recovery, heart-rate zone settings and weight with smart-scale body composition.
 - A Claude Code plugin marketplace and a generic MCP client configuration that install from a Git clone, with user configuration stored outside the code. Earlier packaging as a Codex plugin was replaced.
 - On-demand original FIT decoding for kilometer pace, heart rate and measurement coverage.
 - Coaching prompts, a methodology resource and a local athlete profile that the assistant fills during coaching chats.
@@ -18,6 +18,8 @@ On 2026-12-16, a write-enabled local Codex CLI 0.171.0 chat on Windows used GPT-
 On 2026-12-16, Windows Codex CLI 0.171.0 and 0.178.0-alpha.5 installed the former Codex plugin from a synthetic Git source. App Server discovered nine tools in the local environment over stdio, read an empty profile, and reloaded a synthetic profile saved outside the cache. Ignored files in the source checkout stayed out of the installed package.
 
 On 2026-12-16, an authenticated account verified the activity smoke command, activity detail and the original FIT download. The Python SDK stdio client called `get_activity_splits` and returned full and partial kilometer splits with timer-based pace and recorded pulse for one real run. Account-specific recovery coverage remains to be verified.
+
+The weight and body composition route (`get_body_composition`, added on 2026-12-18) is documented and covered by synthetic tests only (82 tests passed on 2026-12-18). A live check must confirm the weight unit (Swagger says kg) and the units of `muscleMass` and `boneMass`, which Swagger leaves unstated.
 
 Claude Code has not been verified yet. Pending checks: tool discovery and calls over the project `.mcp.json`, the athlete-profile flow, and a plugin install from a local path and from GitHub. `uvx --from git+https://…` fails against this repository because uv's Git cache cannot fetch SHA-256 repositories; a plain `git clone` followed by `uv run --project` works (checked on 2026-12-17 with uv 0.13.16 and Git 2.52 on Windows, without a key).
 

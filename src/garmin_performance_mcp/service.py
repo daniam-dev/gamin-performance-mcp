@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from statistics import median
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -10,15 +11,24 @@ from pydantic import BaseModel
 from .analytics import (
     Baseline,
     Performance,
+    Statistics,
     VolumePeriod,
     baseline,
     percent_change,
     performance,
+    summarize,
     volume_periods,
 )
-from .data import MAX_HISTORY_PAGES, RECOVERY_PATHS, activity_page, merge_recovery, recovery_source
-from .garmin import ACTIVITIES_PATH, AUTH_ERRORS, GarminClient, GarminError
-from .models import Activity, DateRange, RecoveryDay
+from .data import (
+    MAX_HISTORY_PAGES,
+    RECOVERY_PATHS,
+    activity_page,
+    body_measurements,
+    merge_recovery,
+    recovery_source,
+)
+from .garmin import ACTIVITIES_PATH, AUTH_ERRORS, WEIGHT_PATH, GarminClient, GarminError
+from .models import Activity, BodyMeasurement, DateRange, RecoveryDay
 
 COMPARISON_LIMITS = (
     "Match workout purpose, terrain and route, grade, weather, stops and sensor. "
@@ -29,6 +39,62 @@ RECOVERY_LIMITS = (
     "That series is descriptive and has no resting-HR change estimate. "
     "Check recent training, subjective fatigue, soreness and symptoms separately."
 )
+
+BODY_COMPOSITION_LIMITS = (
+    "Weight is a scale measurement. Body fat, body water, muscle and bone mass are model outputs "
+    "from bioelectrical impedance with proprietary equations and can differ from reference "
+    "methods by an amount that varies between people. Visceral fat rating, physique rating and "
+    "metabolic age are proprietary scores. Hydration, food, exercise, heat, skin condition, "
+    "time of day and the menstrual cycle can shift readings. Compare readings taken under "
+    "similar conditions over weeks. Garmin does not state units for muscle and bone mass."
+)
+# Most recent entries listed in a tool result; the summary always covers every entry.
+MAX_LISTED_MEASUREMENTS = 400
+# Project heuristics: compare the first and last 14 dates of a range of at least 28 dates,
+# with at least 4 measured dates in each window.
+BODY_WINDOW_DATES = 14
+MIN_BODY_WINDOW_DATES = 4
+BODY_METRICS = (
+    "weight_kg",
+    "bmi_kg_m2",
+    "body_fat_percent",
+    "body_water_percent",
+    "muscle_mass_garmin_unit_unstated",
+    "bone_mass_garmin_unit_unstated",
+    "visceral_fat_rating",
+    "metabolic_age_years",
+)
+
+
+class MetricSummary(BaseModel):
+    """Statistics over one value per date: the earliest reading of each date."""
+
+    dates_with_value: int
+    daily: Statistics
+    latest_single_reading: float | None = None
+    latest_reading_date: date | None = None
+    first_window_dates: int = 0
+    first_window_median: float | None = None
+    last_window_dates: int = 0
+    last_window_median: float | None = None
+    window_median_change: float | None = None
+
+
+class BodyCompositionReview(BaseModel):
+    source: str = WEIGHT_PATH
+    retrieved_at_utc: datetime
+    period: DateRange
+    measurement_count: int
+    measurement_days: int
+    rows_skipped: int
+    duplicates: int
+    values_discarded_as_implausible: int
+    summary_method: str
+    summary: dict[str, MetricSummary]
+    measurements_listed_from: date | None = None
+    measurements_truncated: bool
+    measurements: list[BodyMeasurement]
+    limitations: str = BODY_COMPOSITION_LIMITS
 
 
 class RunningReview(BaseModel):
@@ -249,4 +315,67 @@ async def recovery_review(client: GarminClient, end: date) -> RecoveryReview:
             series, "garmin_resting_or_min_hr_bpm", recent_start, include_delta=False
         ),
         recent_days=series[-7:],
+    )
+
+
+def daily_values(measurements: list[BodyMeasurement], metric: str) -> dict[date, float]:
+    """Keep the earliest non-null reading of each date from chronologically ordered entries."""
+    values: dict[date, float] = {}
+    for entry in measurements:
+        value = getattr(entry, metric)
+        if value is not None and entry.calendar_date not in values:
+            values[entry.calendar_date] = value
+    return values
+
+
+def metric_summary(
+    measurements: list[BodyMeasurement], metric: str, period: DateRange
+) -> MetricSummary:
+    by_date = daily_values(measurements, metric)
+    if not by_date:
+        return MetricSummary(dates_with_value=0, daily=Statistics(n=0))
+    latest_date = max(by_date)
+    first_end = period.start + timedelta(days=BODY_WINDOW_DATES - 1)
+    last_start = period.end - timedelta(days=BODY_WINDOW_DATES - 1)
+    first = [value for day, value in by_date.items() if day <= first_end]
+    last = [value for day, value in by_date.items() if day >= last_start]
+    result = MetricSummary(
+        dates_with_value=len(by_date),
+        daily=summarize(list(by_date.values())),
+        latest_single_reading=by_date[latest_date],
+        latest_reading_date=latest_date,
+    )
+    if (period.end - period.start).days + 1 >= 2 * BODY_WINDOW_DATES:
+        result.first_window_dates = len(first)
+        result.last_window_dates = len(last)
+        if len(first) >= MIN_BODY_WINDOW_DATES and len(last) >= MIN_BODY_WINDOW_DATES:
+            result.first_window_median = median(first)
+            result.last_window_median = median(last)
+            result.window_median_change = result.last_window_median - result.first_window_median
+    return result
+
+
+async def body_composition_review(
+    client: GarminClient, period: DateRange, zone: ZoneInfo
+) -> BodyCompositionReview:
+    history = await body_measurements(client, period, zone)
+    measurements = history.measurements
+    listed = measurements[-MAX_LISTED_MEASUREMENTS:]
+    return BodyCompositionReview(
+        retrieved_at_utc=client.retrieved_at(),
+        period=period,
+        measurement_count=len(measurements),
+        measurement_days=len({m.calendar_date for m in measurements}),
+        rows_skipped=history.skipped,
+        duplicates=history.duplicates,
+        values_discarded_as_implausible=history.values_discarded,
+        summary_method=(
+            "One value per date (earliest reading). Window medians compare the first and last "
+            f"{BODY_WINDOW_DATES} dates when the range has at least {2 * BODY_WINDOW_DATES} dates "
+            f"and each window has {MIN_BODY_WINDOW_DATES} or more measured dates. Descriptive only."
+        ),
+        summary={metric: metric_summary(measurements, metric, period) for metric in BODY_METRICS},
+        measurements_listed_from=listed[0].calendar_date if listed else None,
+        measurements_truncated=len(listed) < len(measurements),
+        measurements=listed,
     )

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -10,19 +12,23 @@ from .garmin import (
     DAILY_PATH,
     HRV_PATH,
     SLEEP_PATH,
+    WEIGHT_PATH,
     ZONES_PATH,
     GarminClient,
     GarminError,
 )
 from .models import (
     ActivityPage,
+    BodyMeasurement,
     DateRange,
     HeartRateZones,
     RecoveryDay,
     Session,
     as_mapping,
     calendar_date,
+    discarded_body_values,
     normalize_activity,
+    normalize_body_measurement,
     number,
     type_key,
 )
@@ -199,3 +205,35 @@ async def configured_zones(client: GarminClient) -> list[HeartRateZones]:
             )
         )
     return results
+
+
+@dataclass
+class BodyHistory:
+    measurements: list[BodyMeasurement]
+    skipped: int
+    duplicates: int
+    values_discarded: int
+
+
+async def body_measurements(client: GarminClient, period: DateRange, zone: ZoneInfo) -> BodyHistory:
+    """Read every weight entry in the range, oldest first, with data-quality counts."""
+    payload = await client.get_json(WEIGHT_PATH.format(start=period.start, end=period.end))
+    records = rows(payload) if payload is not None else []
+    measurements: dict[tuple[date, object], BodyMeasurement] = {}
+    skipped = duplicates = discarded = 0
+    for raw in records:
+        entry = normalize_body_measurement(raw, zone)
+        if entry is None or not period.start <= entry.calendar_date <= period.end:
+            skipped += 1
+            continue
+        key = (entry.calendar_date, entry.utc_time or entry.model_dump_json())
+        if key in measurements:
+            duplicates += 1
+        else:
+            measurements[key] = entry
+            discarded += discarded_body_values(raw, entry)
+    ordered = sorted(
+        measurements.values(),
+        key=lambda m: (m.calendar_date, m.utc_time.timestamp() if m.utc_time else math.inf),
+    )
+    return BodyHistory(ordered, skipped, duplicates, discarded)

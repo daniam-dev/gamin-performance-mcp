@@ -93,6 +93,23 @@ class RecoveryDay(BaseModel):
     respiration_per_min: float | None = None
 
 
+class BodyMeasurement(BaseModel):
+    """One Garmin weight entry. Body composition values are device estimates when present."""
+
+    calendar_date: date
+    local_time: datetime | None = None
+    utc_time: datetime | None = None
+    weight_kg: float | None = None
+    bmi_kg_m2: float | None = None
+    body_fat_percent: float | None = None
+    body_water_percent: float | None = None
+    muscle_mass_garmin_unit_unstated: float | None = None
+    bone_mass_garmin_unit_unstated: float | None = None
+    visceral_fat_rating: float | None = None
+    physique_rating: float | None = None
+    metabolic_age_years: float | None = None
+
+
 def as_mapping(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
@@ -137,6 +154,56 @@ def utc_timestamp(value: Any, epoch_ms: Any) -> datetime | None:
 
 def type_key(value: Any) -> str | None:
     return value if isinstance(value, str) and TYPE_KEY.fullmatch(value) else None
+
+
+BODY_FIELDS = {
+    "weight": "weight_kg",
+    "bmi": "bmi_kg_m2",
+    "bodyFat": "body_fat_percent",
+    "bodyWater": "body_water_percent",
+    "muscleMass": "muscle_mass_garmin_unit_unstated",
+    "boneMass": "bone_mass_garmin_unit_unstated",
+    "visceralFat": "visceral_fat_rating",
+    "physiqueRating": "physique_rating",
+    "metabolicAge": "metabolic_age_years",
+}
+
+
+def discarded_body_values(raw: Any, entry: BodyMeasurement) -> int:
+    """Count source values that were present but rejected as implausible or malformed."""
+    row = as_mapping(raw)
+    return sum(
+        1
+        for source, field in BODY_FIELDS.items()
+        if row.get(source) is not None and getattr(entry, field) is None
+    )
+
+
+def normalize_body_measurement(raw: Any, zone: ZoneInfo) -> BodyMeasurement | None:
+    """Project a DateWeightDTO. Values outside plausible bounds become null."""
+    row = as_mapping(raw)
+    day = calendar_date(row.get("calendarDate"))
+    if day is None:
+        return None
+    utc = utc_timestamp(None, row.get("timestampGMT"))
+    local = None
+    if utc is not None:
+        with suppress(OverflowError, ValueError):
+            local = utc.astimezone(zone).replace(tzinfo=None)
+    return BodyMeasurement(
+        calendar_date=day,
+        local_time=local,
+        utc_time=utc,
+        weight_kg=number(row.get("weight"), minimum=10, maximum=500),
+        bmi_kg_m2=number(row.get("bmi"), minimum=5, maximum=100),
+        body_fat_percent=number(row.get("bodyFat"), minimum=1, maximum=80),
+        body_water_percent=number(row.get("bodyWater"), minimum=20, maximum=80),
+        muscle_mass_garmin_unit_unstated=positive(row.get("muscleMass")),
+        bone_mass_garmin_unit_unstated=positive(row.get("boneMass")),
+        visceral_fat_rating=number(row.get("visceralFat"), minimum=1, maximum=100),
+        physique_rating=number(row.get("physiqueRating"), minimum=1, maximum=9),
+        metabolic_age_years=number(row.get("metabolicAge"), minimum=1, maximum=150),
+    )
 
 
 def normalize_activity(

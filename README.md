@@ -77,6 +77,7 @@ Open a new chat or session and ask in your own words. The client picks the tools
 - "Give me the per-kilometer splits of my last run."
 - "Compare my last two easy runs."
 - "How is my recovery this week?"
+- "How have my weight and body fat changed over the last three months?"
 
 For advice tied to your goals, ask Claude to set up your training profile (see [Athlete profile](#athlete-profile)). If a tool reports an error, see [Privacy and troubleshooting](#privacy-and-troubleshooting).
 
@@ -115,6 +116,7 @@ Whether a client surfaces prompts or reads resources depends on that client. For
 | `get_running_review` | Weekly or monthly volume up to 366 dates, with an optional matched-HR comparison. |
 | `get_recovery_review` | Seven completed dates against the preceding 28 for sleep and overnight HRV, plus recent wellness. |
 | `get_heart_rate_zones` | Configured sport-specific zone boundaries and Garmin's input settings. |
+| `get_body_composition` | Weight and smart-scale entries (BMI, body fat, body water, muscle and bone mass, visceral fat, metabolic age) for up to 364 dates, default 90, with a per-metric summary. |
 
 Prompts are `analyze_latest_run`, `review_running_progress` and `recommend_today_training`. Resources are `garmin://coaching`, `garmin://methodology` and `garmin://capabilities`.
 
@@ -122,6 +124,7 @@ Prompts are `analyze_latest_run`, `review_running_progress` and `recommend_today
 - «Dame los parciales de mi última carrera con ritmo y pulso por kilómetro».
 - «¿Voy más rápido a pulsaciones similares en rodajes de unos 8 km?».
 - «¿Qué entreno hoy si ayer hice fuerza de piernas?».
+- «¿Cómo ha evolucionado mi composición corporal desde que empecé a preparar la media?».
 
 ## Athlete profile
 

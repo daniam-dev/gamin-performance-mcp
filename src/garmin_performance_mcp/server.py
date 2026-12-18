@@ -26,8 +26,10 @@ from .garmin import ZONES_PATH, GarminClient, GarminError, create_http_client
 from .models import ActivityPage, HeartRateZones, Session
 from .service import (
     COMPARISON_LIMITS,
+    BodyCompositionReview,
     RecoveryReview,
     RunningReview,
+    body_composition_review,
     recovery_review,
     running_review,
 )
@@ -41,6 +43,7 @@ Subtype = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
 HeartRate = Annotated[int, Field(ge=40, le=250)]
 Rpe = Annotated[float, Field(ge=0, le=10, allow_inf_nan=False)]
 DEFAULT_WINDOW_DAYS = 28
+BODY_WINDOW_DAYS = 90
 
 
 @dataclass
@@ -280,6 +283,25 @@ async def get_recovery_review(ctx: Context, end: CalendarDate | None = None) -> 
         raise ToolError("invalid_input: Use a completed calendar date.")
     try:
         return await recovery_review(client_for(ctx), end or yesterday)
+    except GarminError as exc:
+        raise as_tool_error(exc) from None
+
+
+@server.tool(annotations=READ_ONLY)
+async def get_body_composition(
+    ctx: Context, start: CalendarDate | None = None, end: CalendarDate | None = None
+) -> BodyCompositionReview:
+    """List Garmin weight and smart-scale body composition entries with a per-metric summary.
+
+    Defaults to the latest 90 local dates. A request covers at most 364 dates.
+    """
+    zone = athlete_zone()
+    end = end or local_today(zone)
+    start = start or end - timedelta(days=BODY_WINDOW_DAYS - 1)
+    try:
+        return await body_composition_review(
+            client_for(ctx), validate_range(start, end, max_days=364), zone
+        )
     except GarminError as exc:
         raise as_tool_error(exc) from None
 
