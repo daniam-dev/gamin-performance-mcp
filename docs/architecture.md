@@ -2,7 +2,7 @@
 
 The MCP process uses the official Python SDK's `MCPServer` over standard input and output. SDK v2 renamed the supported FastMCP API to `MCPServer`. [SDK migration notes](https://py.sdk.modelcontextprotocol.io/whats-new/)
 
-1. `config.py` validates the process credential and optional athlete YAML.
+1. `config.py` validates the process credential and optional athlete YAML. `body_log.py` reads and writes the athlete-entered body measurement log.
 2. `garmin.py` owns the HTTP session, key exchange, bearer renewal and GET allowlist.
 3. `data.py` handles paging and response shape. `models.py` projects documented fields into metric units.
 4. `analytics.py` computes descriptive statistics on typed data. `service.py` controls history coverage and combines recovery sources.
@@ -15,7 +15,7 @@ Transient failures permit at most three attempts. Each attempt has connection an
 
 Activities are fetched on demand. A list call returns a page and a raw-record offset. Historical analysis reads at most 20 pages of 50 records, deduplicates by activity ID and marks incomplete or invalid data. Because Garmin uses offset pagination, activities added or edited during a scan can affect results. Garmin's local activity dates govern querying and aggregation. Activity `local_start` is always the naive local wall-clock time, and `timezone` names its IANA zone when Garmin supplies it or when the athlete's zone is used to derive the local time from UTC. `utc_start` keeps the source UTC timestamp. Recovery uses Garmin's wellness calendar dates.
 
-The local process has no activity or wellness cache and ships no HTTP server. FIT downloads and decoded records stay in memory while the tool calculates the splits. The response omits the archive, original records and coordinates. Clients receive compact projections, including health measurements and activity timestamps. Any transmission beyond the local MCP process is controlled by the connected client. Garmin documentation, tests with synthetic HTTP, local MCP negotiation and authenticated live checks are separate verification steps.
+The local process has no activity or wellness cache and ships no HTTP server. The only file it writes is the athlete-entered body log, `body-measurements.json` next to the athlete profile, through an atomic replace. FIT downloads and decoded records stay in memory while the tool calculates the splits. The response omits the archive, original records and coordinates. Clients receive compact projections, including health measurements and activity timestamps. Any transmission beyond the local MCP process is controlled by the connected client. Garmin documentation, tests with synthetic HTTP, local MCP negotiation and authenticated live checks are separate verification steps.
 
 ## Installation paths
 

@@ -70,23 +70,23 @@ def test_body_composition_projects_units_orders_and_summarizes(monkeypatch):
         end=date(2026, 3, 9),
     )
     assert seen[0].url.path == "/weight-service/weight/all/2026-03-01/2026-03-09"
-    assert [m.weight_kg for m in result.measurements] == [72.4, 72.0, 71.5]
-    assert result.measurement_count == 3
-    assert result.measurement_days == 2
+    assert [m.weight_kg for m in result.garmin.measurements] == [72.4, 72.0, 71.5]
+    assert result.garmin.measurement_count == 3
+    assert result.garmin.measurement_days == 2
     # Default athlete timezone is UTC, so local time equals the UTC wall time.
-    assert result.measurements[0].local_time == datetime(2026, 3, 1, 7)
-    latest = result.measurements[-1]
+    assert result.garmin.measurements[0].local_time == datetime(2026, 3, 1, 7)
+    latest = result.garmin.measurements[-1]
     assert latest.body_fat_percent == 17.9
     assert latest.muscle_mass_garmin_unit_unstated == 32500
     assert latest.metabolic_age_years == 29
-    weight = result.summary["weight_kg"]
+    weight = result.garmin.summary["weight_kg"]
     # One value per date: the earlier 72.4 kg reading represents 2026-03-01, not 72.0.
     assert weight.dates_with_value == 2
     assert weight.daily.n == 2 and weight.daily.median == pytest.approx(71.95)
     assert (weight.latest_single_reading, weight.latest_reading_date) == (71.5, date(2026, 3, 8))
     # A 9-date range is too short for the 14-date window comparison.
     assert weight.window_median_change is None and weight.first_window_dates == 0
-    assert result.summary["visceral_fat_rating"].dates_with_value == 1
+    assert result.garmin.summary["visceral_fat_rating"].dates_with_value == 1
     assert "bioelectrical impedance" in result.limitations
 
 
@@ -104,21 +104,21 @@ def test_body_composition_nulls_implausible_values_and_skips_bad_rows(monkeypatc
         start=date(2026, 3, 1),
         end=date(2026, 3, 9),
     )
-    assert result.measurement_count == 1
-    assert result.duplicates == 1
-    assert result.rows_skipped == 3
+    assert result.garmin.measurement_count == 1
+    assert result.garmin.duplicates == 1
+    assert result.garmin.rows_skipped == 3
     # weight 72000 and bodyFat 0 are rejected; bmi None was never present.
-    assert result.values_discarded_as_implausible == 2
-    only = result.measurements[0]
+    assert result.garmin.values_discarded_as_implausible == 2
+    only = result.garmin.measurements[0]
     assert only.weight_kg is None and only.body_fat_percent is None and only.bmi_kg_m2 is None
-    assert result.summary["weight_kg"].dates_with_value == 0
-    assert result.summary["weight_kg"].latest_single_reading is None
+    assert result.garmin.summary["weight_kg"].dates_with_value == 0
+    assert result.garmin.summary["weight_kg"].latest_single_reading is None
 
 
 def test_body_composition_no_content_means_no_entries(monkeypatch):
     result, _ = call(monkeypatch, httpx.Response(204))
-    assert result.measurement_count == 0
-    assert result.measurements == []
+    assert result.garmin.measurement_count == 0
+    assert result.garmin.measurements == []
     # Default window is the latest 90 local dates.
     assert (result.period.end - result.period.start).days == 89
     assert result.period.end == TODAY
@@ -168,8 +168,8 @@ def test_entries_without_timestamp_merge_only_when_identical(monkeypatch):
         start=date(2026, 3, 1),
         end=date(2026, 3, 9),
     )
-    assert result.duplicates == 1
-    assert sorted(m.weight_kg for m in result.measurements) == [71.8, 72.0]
+    assert result.garmin.duplicates == 1
+    assert sorted(m.weight_kg for m in result.garmin.measurements) == [71.8, 72.0]
 
 
 def test_listing_keeps_most_recent_entries_and_summarizes_all(monkeypatch):
@@ -181,11 +181,11 @@ def test_listing_keeps_most_recent_entries_and_summarizes_all(monkeypatch):
         start=date(2026, 3, 1),
         end=date(2026, 3, 9),
     )
-    assert result.measurements_truncated is True
-    assert [m.weight_kg for m in result.measurements] == [72.0, 73.0]
-    assert result.measurements_listed_from == date(2026, 3, 2)
-    assert result.summary["weight_kg"].dates_with_value == 3
-    assert result.summary["weight_kg"].daily.median == 72.0
+    assert result.garmin.measurements_truncated is True
+    assert [m.weight_kg for m in result.garmin.measurements] == [72.0, 73.0]
+    assert result.garmin.measurements_listed_from == date(2026, 3, 2)
+    assert result.garmin.summary["weight_kg"].dates_with_value == 3
+    assert result.garmin.summary["weight_kg"].daily.median == 72.0
 
 
 def window_payload(first_days, last_days):
@@ -201,7 +201,7 @@ def run_window(monkeypatch, first_days, last_days):
         start=date(2026, 1, 1),
         end=date(2026, 2, 28),
     )
-    return result.summary["weight_kg"]
+    return result.garmin.summary["weight_kg"]
 
 
 def test_window_medians_compare_first_and_last_14_dates(monkeypatch):

@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import median
-from typing import Literal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
+from . import body_log
 from .analytics import (
     Baseline,
     Performance,
@@ -19,6 +21,8 @@ from .analytics import (
     summarize,
     volume_periods,
 )
+from .body_log import MANUAL_VALUE_FIELDS, ManualBodyMeasurement
+from .config import ConfigError
 from .data import (
     MAX_HISTORY_PAGES,
     RECOVERY_PATHS,
@@ -46,8 +50,14 @@ BODY_COMPOSITION_LIMITS = (
     "methods by an amount that varies between people. Visceral fat rating, physique rating and "
     "metabolic age are proprietary scores. Hydration, food, exercise, heat, skin condition, "
     "time of day and the menstrual cycle can shift readings. Compare readings taken under "
-    "similar conditions over weeks. Garmin does not state units for muscle and bone mass."
+    "similar conditions over weeks. Garmin does not state units for muscle and bone mass. "
+    "Garmin and athlete-entered readings are summarized separately: different scales use "
+    "different equations, so never pool them or read a change between sources as a trend. "
+    "Athlete-entered readings are unverified reports of a consumer scale's estimates, may come "
+    "from more than one scale and carry no check on measurement conditions beyond their time. "
+    "Read a change only when it exceeds the athlete's own day-to-day spread (SD and IQR)."
 )
+MANUAL_SOURCE = "Athlete-entered readings from another scale, stored in the local body log"
 # Most recent entries listed in a tool result; the summary always covers every entry.
 MAX_LISTED_MEASUREMENTS = 400
 # Project heuristics: compare the first and last 14 dates of a range of at least 28 dates,
@@ -64,6 +74,7 @@ BODY_METRICS = (
     "visceral_fat_rating",
     "metabolic_age_years",
 )
+MANUAL_BODY_METRICS = MANUAL_VALUE_FIELDS
 
 
 class MetricSummary(BaseModel):
@@ -80,20 +91,34 @@ class MetricSummary(BaseModel):
     window_median_change: float | None = None
 
 
-class BodyCompositionReview(BaseModel):
-    source: str = WEIGHT_PATH
-    retrieved_at_utc: datetime
-    period: DateRange
+class BodySource(BaseModel):
     measurement_count: int
     measurement_days: int
-    rows_skipped: int
-    duplicates: int
-    values_discarded_as_implausible: int
-    summary_method: str
     summary: dict[str, MetricSummary]
     measurements_listed_from: date | None = None
     measurements_truncated: bool
+
+
+class GarminBodySource(BodySource):
+    source: str = WEIGHT_PATH
+    retrieved_at_utc: datetime
+    rows_skipped: int
+    duplicates: int
+    values_discarded_as_implausible: int
     measurements: list[BodyMeasurement]
+
+
+class ManualBodySource(BodySource):
+    source: str = MANUAL_SOURCE
+    measurements: list[ManualBodyMeasurement]
+
+
+class BodyCompositionReview(BaseModel):
+    period: DateRange
+    summary_method: str
+    garmin: GarminBodySource | None = None
+    athlete_entered: ManualBodySource | None = None
+    athlete_entered_error: str | None = None
     limitations: str = BODY_COMPOSITION_LIMITS
 
 
@@ -318,7 +343,10 @@ async def recovery_review(client: GarminClient, end: date) -> RecoveryReview:
     )
 
 
-def daily_values(measurements: list[BodyMeasurement], metric: str) -> dict[date, float]:
+Reading = BodyMeasurement | ManualBodyMeasurement
+
+
+def daily_values(measurements: Sequence[Reading], metric: str) -> dict[date, float]:
     """Keep the earliest non-null reading of each date from chronologically ordered entries."""
     values: dict[date, float] = {}
     for entry in measurements:
@@ -329,7 +357,7 @@ def daily_values(measurements: list[BodyMeasurement], metric: str) -> dict[date,
 
 
 def metric_summary(
-    measurements: list[BodyMeasurement], metric: str, period: DateRange
+    measurements: Sequence[Reading], metric: str, period: DateRange
 ) -> MetricSummary:
     by_date = daily_values(measurements, metric)
     if not by_date:
@@ -355,27 +383,63 @@ def metric_summary(
     return result
 
 
-async def body_composition_review(
+def source_fields(
+    measurements: Sequence[Reading], metrics: Sequence[str], period: DateRange
+) -> dict[str, Any]:
+    listed = list(measurements[-MAX_LISTED_MEASUREMENTS:])
+    return {
+        "measurement_count": len(measurements),
+        "measurement_days": len({m.calendar_date for m in measurements}),
+        "summary": {metric: metric_summary(measurements, metric, period) for metric in metrics},
+        "measurements_listed_from": listed[0].calendar_date if listed else None,
+        "measurements_truncated": len(listed) < len(measurements),
+        "measurements": listed,
+    }
+
+
+async def garmin_body_source(
     client: GarminClient, period: DateRange, zone: ZoneInfo
-) -> BodyCompositionReview:
+) -> GarminBodySource:
     history = await body_measurements(client, period, zone)
-    measurements = history.measurements
-    listed = measurements[-MAX_LISTED_MEASUREMENTS:]
-    return BodyCompositionReview(
+    return GarminBodySource(
         retrieved_at_utc=client.retrieved_at(),
-        period=period,
-        measurement_count=len(measurements),
-        measurement_days=len({m.calendar_date for m in measurements}),
         rows_skipped=history.skipped,
         duplicates=history.duplicates,
         values_discarded_as_implausible=history.values_discarded,
+        **source_fields(history.measurements, BODY_METRICS, period),
+    )
+
+
+def manual_body_source(period: DateRange) -> ManualBodySource:
+    readings = body_log.entries(period.start, period.end)
+    return ManualBodySource(**source_fields(readings, MANUAL_BODY_METRICS, period))
+
+
+async def body_composition_review(
+    client: GarminClient | None, period: DateRange, zone: ZoneInfo, *, manual: bool
+) -> BodyCompositionReview:
+    """Summarize each requested source on its own. A None client skips Garmin.
+
+    With both sources, an unreadable local log is reported next to the Garmin result.
+    """
+    garmin = await garmin_body_source(client, period, zone) if client is not None else None
+    athlete_entered = athlete_entered_error = None
+    if manual:
+        try:
+            athlete_entered = manual_body_source(period)
+        except ConfigError as exc:
+            if garmin is None:
+                raise
+            athlete_entered_error = f"local_storage: {exc}"
+    return BodyCompositionReview(
+        period=period,
         summary_method=(
-            "One value per date (earliest reading). Window medians compare the first and last "
-            f"{BODY_WINDOW_DATES} dates when the range has at least {2 * BODY_WINDOW_DATES} dates "
-            f"and each window has {MIN_BODY_WINDOW_DATES} or more measured dates. Descriptive only."
+            "Each source on its own. One value per date (earliest reading). Window medians compare "
+            f"the first and last {BODY_WINDOW_DATES} dates when the range has at least "
+            f"{2 * BODY_WINDOW_DATES} dates and each window has {MIN_BODY_WINDOW_DATES} or more "
+            "measured dates. Descriptive only."
         ),
-        summary={metric: metric_summary(measurements, metric, period) for metric in BODY_METRICS},
-        measurements_listed_from=listed[0].calendar_date if listed else None,
-        measurements_truncated=len(listed) < len(measurements),
-        measurements=listed,
+        garmin=garmin,
+        athlete_entered=athlete_entered,
+        athlete_entered_error=athlete_entered_error,
     )

@@ -78,6 +78,7 @@ Open a new chat or session and ask in your own words. The client picks the tools
 - "Compare my last two easy runs."
 - "How is my recovery this week?"
 - "How have my weight and body fat changed over the last three months?"
+- "Save today's reading from my scale: 72.4 kg, 18.1 % body fat." You can also attach a screenshot of the scale app; Claude reads the values back for you to confirm before saving.
 
 For advice tied to your goals, ask Claude to set up your training profile (see [Athlete profile](#athlete-profile)). If a tool reports an error, see [Privacy and troubleshooting](#privacy-and-troubleshooting).
 
@@ -116,7 +117,9 @@ Whether a client surfaces prompts or reads resources depends on that client. For
 | `get_running_review` | Weekly or monthly volume up to 366 dates, with an optional matched-HR comparison. |
 | `get_recovery_review` | Seven completed dates against the preceding 28 for sleep and overnight HRV, plus recent wellness. |
 | `get_heart_rate_zones` | Configured sport-specific zone boundaries and Garmin's input settings. |
-| `get_body_composition` | Weight and smart-scale entries (BMI, body fat, body water, muscle and bone mass, visceral fat, metabolic age) for up to 364 dates, default 90, with a per-metric summary. |
+| `get_body_composition` | Weight and smart-scale entries (BMI, body fat, body water, muscle and bone mass, visceral fat, metabolic age) for up to 364 dates, default 90. Garmin entries and readings saved from other scales get separate per-metric summaries. `source` selects `all`, `garmin` or `athlete_entered`; `athlete_entered` needs no key. |
+| `record_body_measurement` | Saves one reading from a scale that does not sync to Garmin in the local body log. A reading with the same date and time is replaced. Nothing is sent to Garmin. |
+| `delete_body_measurement` | Removes one saved reading by date and time from the local body log. |
 
 Prompts are `analyze_latest_run`, `review_running_progress` and `recommend_today_training`. Resources are `garmin://coaching`, `garmin://methodology` and `garmin://capabilities`.
 
@@ -125,6 +128,7 @@ Prompts are `analyze_latest_run`, `review_running_progress` and `recommend_today
 - «¿Voy más rápido a pulsaciones similares en rodajes de unos 8 km?».
 - «¿Qué entreno hoy si ayer hice fuerza de piernas?».
 - «¿Cómo ha evolucionado mi composición corporal desde que empecé a preparar la media?».
+- «Te paso la captura de mi báscula de hoy, guárdala».
 
 ## Athlete profile
 
@@ -138,11 +142,15 @@ All profile sections are optional.
 
 For a manual setup, `GARMIN_CONFIG_DIR` selects a directory containing `garmin-api-key` and `athlete.yaml`. `GARMIN_API_KEY` supplied to the server takes precedence over the key file. `GARMIN_ATHLETE_FILE` selects an explicit profile path. To reuse a checkout profile in an installed copy, copy `athlete.yaml` into the home configuration directory through your local file manager.
 
+### Readings from another scale
+
+If your smart scale does not sync to Garmin Connect, give Claude the numbers or a screenshot and ask it to save them. `record_body_measurement` stores them in `body-measurements.json` in the same directory as the profile (`GARMIN_BODY_LOG_FILE` selects another path). Nothing is sent to Garmin. Claude should read the values back for you to confirm before saving. To fix a reading, save it again with the same date and time. The file is plain JSON that you can back up or delete. Garmin and other-scale readings are summarized separately, because different scales estimate body fat and muscle differently.
+
 ## Privacy and troubleshooting
 
 The server keeps the bearer token in memory and requests data on demand. It returns selected metrics, timestamps, activity IDs, and local athlete context when requested. For splits it decodes the original FIT in memory and returns only the computed results. It drops route coordinates, activity titles and notes, device identifiers, and Garmin profile identifiers. A connected AI client may send results to the model provider and retain them in chat history. Review the Personal API terms shown during key creation and your client's processing and retention settings before sending personal records to a model provider. Garmin's public documentation establishes personal access to your own data. It does not settle third-party AI processing. [Garmin Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)
 
-To remove local configuration, stop the server and remove the saved key and athlete profile from the configuration location you use. Unset any exported variables. Revoke the Garmin key in your account to invalidate associated tokens. Delete chat copies through the client if needed. The server has no local activity database.
+To remove local configuration, stop the server and remove the saved key and athlete profile from the configuration location you use. Unset any exported variables. Revoke the Garmin key in your account to invalidate associated tokens. Delete chat copies through the client if needed. The server has no local activity database. Remove `body-measurements.json` to delete readings you saved from another scale.
 
 - `missing_key` means the process has no key. Check `garmin-api-key` for an installed copy or the `GARMIN_API_KEY` environment variable for a checkout.
 - `key_rejected` can indicate an invalid, expired or revoked key. Check Garmin Connect and update the local configuration before restarting.

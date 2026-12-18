@@ -21,6 +21,19 @@ def test_stdio_tools_resources_prompts_and_errors(monkeypatch, tmp_path, mode):
             assert "get_activity_splits" in tools
             assert tools["get_body_composition"].annotations.read_only_hint
             assert tools["get_body_composition"].output_schema is not None
+            for name in ("record_body_measurement", "delete_body_measurement"):
+                annotations = tools[name].annotations
+                assert not annotations.read_only_hint and annotations.destructive_hint
+                assert annotations.open_world_hint is False
+            recorded = await client.call_tool(
+                "record_body_measurement", {"calendar_date": "2026-01-02", "weight_kg": 72.5}
+            )
+            assert not recorded.is_error
+            assert recorded.structured_content["action"] == "added"
+            assert (tmp_path / "body-measurements.json").exists()
+            manual = await client.call_tool("get_body_composition", {"source": "athlete_entered"})
+            assert not manual.is_error
+            assert manual.structured_content["garmin"] is None
             activities = tools["get_activities"]
             assert "ctx" not in activities.input_schema["properties"]
             assert activities.output_schema is not None

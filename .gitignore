@@ -13,3 +13,5 @@ dist/
 *.sqlite*
 .coverage
 .mypy_cache/
+body-measurements*.json
+.body-measurements-*

@@ -7,7 +7,7 @@ import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Literal, cast
 from zoneinfo import ZoneInfo
 
@@ -17,7 +17,9 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, ValidationError
 
+from . import body_log
 from .analytics import ZoneDistribution, comparison_notes, zone_distribution
+from .body_log import ManualBodyMeasurement, bounded
 from .coaching import CAPABILITIES, COACHING, METHODS
 from .config import AthleteContext, ConfigError, api_key, athlete_context
 from .data import activity_detail, activity_page, configured_zones, validate_range
@@ -36,6 +38,9 @@ from .service import (
 
 READ_ONLY = ToolAnnotations(
     read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True
+)
+LOCAL_WRITE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False
 )
 ActivityId = Annotated[int, Field(ge=1, le=2**63 - 1)]
 CalendarDate = Annotated[date, Field(ge=date(1970, 1, 1), le=date(2100, 12, 31))]
@@ -72,6 +77,13 @@ class SessionComparison(BaseModel):
     potential_match: bool
     comparability_issues: list[str]
     limitations: str = COMPARISON_LIMITS
+
+
+class BodyLogChange(BaseModel):
+    action: Literal["added", "replaced", "deleted", "not_found"]
+    entry: ManualBodyMeasurement | None = None
+    entries_in_log: int
+    stored_locally: str = "Local body log only. Nothing is sent to Garmin."
 
 
 class ZoneReport(BaseModel):
@@ -289,21 +301,94 @@ async def get_recovery_review(ctx: Context, end: CalendarDate | None = None) -> 
 
 @server.tool(annotations=READ_ONLY)
 async def get_body_composition(
-    ctx: Context, start: CalendarDate | None = None, end: CalendarDate | None = None
+    ctx: Context,
+    start: CalendarDate | None = None,
+    end: CalendarDate | None = None,
+    source: Literal["all", "garmin", "athlete_entered"] = "all",
 ) -> BodyCompositionReview:
-    """List Garmin weight and smart-scale body composition entries with a per-metric summary.
+    """List weight and body composition with a per-metric summary for each source.
 
+    Sources are Garmin's weight service and readings the athlete saved from another scale with
+    record_body_measurement. Each is summarized on its own and never pooled.
     Defaults to the latest 90 local dates. A request covers at most 364 dates.
     """
     zone = athlete_zone()
     end = end or local_today(zone)
     start = start or end - timedelta(days=BODY_WINDOW_DAYS - 1)
+    client = client_for(ctx) if source != "athlete_entered" else None
     try:
-        return await body_composition_review(
-            client_for(ctx), validate_range(start, end, max_days=364), zone
-        )
+        period = validate_range(start, end, max_days=364)
+        return await body_composition_review(client, period, zone, manual=source != "garmin")
     except GarminError as exc:
         raise as_tool_error(exc) from None
+    except ConfigError as exc:
+        raise ToolError(f"local_storage: {exc}") from None
+
+
+@server.tool(annotations=LOCAL_WRITE)
+def record_body_measurement(
+    calendar_date: CalendarDate,
+    local_time: time | None = None,
+    weight_kg: Annotated[float | None, bounded(10, 500)] = None,
+    bmi_kg_m2: Annotated[float | None, bounded(5, 100)] = None,
+    body_fat_percent: Annotated[float | None, bounded(1, 80)] = None,
+    body_water_percent: Annotated[float | None, bounded(20, 80)] = None,
+    skeletal_muscle_percent: Annotated[float | None, bounded(5, 80)] = None,
+    muscle_mass_kg: Annotated[float | None, bounded(1, 300)] = None,
+    bone_mass_kg: Annotated[float | None, bounded(0.1, 20)] = None,
+    visceral_fat_rating: Annotated[float | None, bounded(1, 100)] = None,
+    metabolic_age_years: Annotated[float | None, bounded(5, 120)] = None,
+) -> BodyLogChange:
+    """Save one reading from a scale that does not sync to Garmin in the local body log.
+
+    Use the values the athlete typed or confirmed after reading a screenshot, in the units named.
+    An entry with the same date and local time (HH:MM) is replaced. Nothing is sent to Garmin.
+    """
+    if calendar_date > local_today(athlete_zone()):
+        raise ToolError("invalid_input: Use a date that is not in the future.")
+    try:
+        entry = ManualBodyMeasurement(
+            calendar_date=calendar_date,
+            local_time=local_time,
+            weight_kg=weight_kg,
+            bmi_kg_m2=bmi_kg_m2,
+            body_fat_percent=body_fat_percent,
+            body_water_percent=body_water_percent,
+            skeletal_muscle_percent=skeletal_muscle_percent,
+            muscle_mass_kg=muscle_mass_kg,
+            bone_mass_kg=bone_mass_kg,
+            visceral_fat_rating=visceral_fat_rating,
+            metabolic_age_years=metabolic_age_years,
+        )
+    except ValidationError:
+        raise ToolError(
+            "invalid_input: Supply at least one measurement, consistent masses in kg and a "
+            "local time without an offset."
+        ) from None
+    try:
+        replaced, total = body_log.record(entry)
+    except ConfigError as exc:
+        raise ToolError(f"local_storage: {exc}") from None
+    return BodyLogChange(
+        action="replaced" if replaced else "added", entry=entry, entries_in_log=total
+    )
+
+
+@server.tool(annotations=LOCAL_WRITE)
+def delete_body_measurement(
+    calendar_date: CalendarDate, local_time: time | None = None
+) -> BodyLogChange:
+    """Delete one athlete-entered reading from the local body log by date and local time.
+
+    Garmin entries cannot be changed here.
+    """
+    if local_time is not None and local_time.tzinfo is not None:
+        raise ToolError("invalid_input: Use a local time without an offset.")
+    try:
+        removed, remaining = body_log.delete(calendar_date, local_time)
+    except ConfigError as exc:
+        raise ToolError(f"local_storage: {exc}") from None
+    return BodyLogChange(action="deleted" if removed else "not_found", entries_in_log=remaining)
 
 
 @server.tool(annotations=READ_ONLY)
