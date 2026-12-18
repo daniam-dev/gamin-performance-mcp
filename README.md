@@ -2,50 +2,87 @@
 
 Read Garmin activities and wellness data through a local MCP server. Python calculates training volume, pace, comparable-effort trends and recovery baselines. Any MCP client that can start a local `stdio` server interprets the results with its own AI model. The server uses the official Garmin Personal API.
 
-## Install from GitHub
+## Supported clients
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads), and make sure `uv --version` works on the `PATH` your AI client uses.
+The server runs on your computer and talks to the client over `stdio`, so only clients that start local processes can use it.
 
-Create your own [Garmin Personal API key](https://connect.garmin.com/app/settings/personalApiToken). Garmin displays it once. Put only the key on one line in `~/.garmin-performance-mcp/garmin-api-key` using a local editor. On Windows, open `%USERPROFILE%` in File Explorer to find or create `.garmin-performance-mcp`. The athlete profile is saved in the same directory, outside the installed code, so updates never touch it. Restart the client or open a new chat after adding or replacing the key.
+| Client | Works | How |
+| --- | --- | --- |
+| Claude Code (terminal, desktop app Code tab, IDE extensions) | Yes | [Claude Code plugin](#claude-code-plugin), or open a session in a checkout |
+| Claude Desktop chat (Windows or macOS app) | Yes | [Claude Desktop chat](#claude-desktop-chat) |
+| Other MCP clients that start local servers | Usually | [Other MCP clients](#other-mcp-clients) |
+| claude.ai in a browser, Claude mobile apps | No | These only connect to remote MCP servers |
 
-### Claude Code plugin
+## Install
 
-The repository is also a Claude Code plugin marketplace. The plugin starts the server and adds a setup skill.
+### 1. Prepare uv and the Garmin key
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads). Run `uv --version` in a new terminal to check that the client will find `uv` on its `PATH`.
+2. Create your own [Garmin Personal API key](https://connect.garmin.com/app/settings/personalApiToken). Garmin displays it once.
+3. Create the directory `~/.garmin-performance-mcp` (on Windows, `%USERPROFILE%\.garmin-performance-mcp`; open `%USERPROFILE%` in File Explorer). In a local editor, save a file named `garmin-api-key` there containing only the key on one line.
+
+The athlete profile, `athlete.yaml`, is saved in the same directory, outside the installed code, so updates never touch it. After adding or replacing the key, restart the client or open a new chat.
+
+### 2. Connect a client
+
+#### Claude Code plugin
+
+The repository is a Claude Code plugin marketplace. The plugin starts the server in every project and adds a setup skill.
 
 ```sh
 claude plugin marketplace add daniam-dev/gamin-performance-mcp
 claude plugin install garmin-performance-mcp@garmin-performance
 ```
 
-Claude Code clones `main`, so review the source before installing. Refresh it with `claude plugin marketplace update garmin-performance` and remove it with `claude plugin uninstall garmin-performance-mcp`. To try a local checkout instead, pass its path to `claude plugin marketplace add`. Open a new session and ask Claude to set up Garmin Performance.
+Claude Code clones `main`, so review the source before installing. To install from a local clone instead, pass its absolute path to `claude plugin marketplace add`. Refresh with `claude plugin marketplace update garmin-performance` and remove with `claude plugin uninstall garmin-performance-mcp`.
 
-### Any other MCP client
+#### Claude Desktop chat
 
-Clone the repository and point the client at it.
+1. Clone the repository:
 
-```sh
-git clone https://github.com/daniam-dev/gamin-performance-mcp
-```
+   ```sh
+   git clone https://github.com/daniam-dev/gamin-performance-mcp
+   ```
 
-Most clients accept this shape in their MCP configuration. Replace the path with the absolute path of your clone, and use the absolute path to `uv` if the client cannot find it.
+2. In the Claude Desktop app, open **Settings → Developer → Edit Config**. This opens `claude_desktop_config.json` (`%APPDATA%\Claude\` on Windows, `~/Library/Application Support/Claude/` on macOS).
+3. Add the server under `mcpServers`, replacing the path with the absolute path of your clone. In JSON, write Windows backslashes twice (`C:\\Users\\you\\gamin-performance-mcp`) or use forward slashes.
 
-```json
-{
-  "mcpServers": {
-    "garmin_performance": {
-      "command": "uv",
-      "args": ["run", "--project", "/path/to/gamin-performance-mcp", "--locked", "--no-dev", "garmin-performance-mcp"],
-      "env": { "GARMIN_CONFIG_DIR": "~/.garmin-performance-mcp" }
-    }
-  }
-}
-```
+   ```json
+   {
+     "mcpServers": {
+       "garmin_performance": {
+         "command": "uv",
+         "args": ["run", "--project", "/path/to/gamin-performance-mcp", "--locked", "--no-dev", "garmin-performance-mcp"],
+         "env": { "GARMIN_CONFIG_DIR": "~/.garmin-performance-mcp" }
+       }
+     }
+   }
+   ```
 
-Update with `git pull` in the clone. Clients that use TOML or a settings screen need the same command, arguments and environment variable. Some hosts only support remote MCP servers. Installing straight from a `git+https` URL with `uvx` does not work yet, because this repository uses SHA-256 Git objects.
+4. Quit Claude Desktop completely, including from the system tray or menu bar, and open it again. The Garmin tools appear in the tools menu of a new chat.
+
+If the server fails to start because `uv` is not found, set `"command"` to its absolute path: the output of `(Get-Command uv).Source` in PowerShell or `which uv` on macOS.
+
+#### Other MCP clients
+
+Clone the repository as above and give the client the same command, arguments and `GARMIN_CONFIG_DIR` environment variable. Most clients accept the JSON shape shown for Claude Desktop; clients that use TOML or a settings screen need the same values. Installing straight from a `git+https` URL with `uvx` does not work yet, because this repository uses SHA-256 Git objects.
+
+Update a clone with `git pull`, then restart the client.
+
+### 3. Talk to it
+
+Open a new chat or session and ask in your own words. The client picks the tools. For example:
+
+- "How did my runs go over the last four weeks?"
+- "Give me the per-kilometer splits of my last run."
+- "Compare my last two easy runs."
+- "How is my recovery this week?"
+
+For advice tied to your goals, ask Claude to set up your training profile (see [Athlete profile](#athlete-profile)). If a tool reports an error, see [Privacy and troubleshooting](#privacy-and-troubleshooting).
 
 ## Run from a checkout
 
-Use Python 3.11 or later. Open a shell in the repository.
+This path is for development. Use Python 3.11 or later and open a shell in the repository.
 
 ```sh
 uv sync --locked
@@ -61,7 +98,7 @@ uv run --locked --env-file .env garmin-performance-mcp --smoke
 
 Omit `--env-file .env` if you already exported the variable. An accepted empty search still proves the authenticated endpoint works.
 
-Claude Code opened in the checkout starts the server from the project's `.mcp.json`, which runs `uv run --locked --env-file .env python -m garmin_performance_mcp`. The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) configuration in `.claude/launch.json` lets you call the tools by hand. It needs Node.js.
+Claude Code opened in the checkout starts the server from the project's `.mcp.json`, which runs `uv run --locked --env-file .env python -m garmin_performance_mcp`. No plugin is needed there. The profile is then `athlete.yaml` in the repository root, not the one in `~/.garmin-performance-mcp`. The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) configuration in `.claude/launch.json` lets you call the tools by hand. It needs Node.js.
 
 ## Tools
 
