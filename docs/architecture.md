@@ -2,7 +2,7 @@
 
 The MCP process uses the official Python SDK's `MCPServer` over standard input and output. SDK v2 renamed the supported FastMCP API to `MCPServer`. [SDK migration notes](https://py.sdk.modelcontextprotocol.io/whats-new/)
 
-1. `config.py` validates the process credential and optional athlete YAML. `save_athlete_context` merges confirmed sections into the profile. `body_log.py` reads and writes the athlete-entered body measurement log. `workout_fit.py` validates structured workouts and writes them as FIT workout files. All three write through a synced temporary file; workout files are published with a hard link that fails if the name exists, the others with an atomic replace.
+1. `config.py` validates the process credential and optional athlete YAML. `save_athlete_context` merges confirmed sections into the profile. `body_log.py` reads and writes the athlete-entered body measurement log. `workout_fit.py` validates structured workouts and writes them as FIT workout files, and `exercises.py` searches the strength exercise catalogue in Garmin's FIT profile. All three write through a synced temporary file; workout files are published with a hard link that fails if the name exists, the others with an atomic replace.
 2. `garmin.py` owns the HTTP session, key exchange, bearer renewal and GET allowlist.
 3. `data.py` handles paging and response shape. `models.py` projects documented fields into metric units.
 4. `analytics.py` computes descriptive statistics on typed data. `service.py` controls history coverage and combines recovery sources.

@@ -17,7 +17,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, ValidationError
 
-from . import body_log, workout_fit
+from . import body_log, exercises, workout_fit
 from .analytics import ZoneDistribution, comparison_notes, zone_distribution
 from .body_log import ManualBodyMeasurement, bounded
 from .coaching import CAPABILITIES, COACHING, GET_TO_KNOW_ME, METHODS
@@ -52,6 +52,9 @@ READ_ONLY = ToolAnnotations(
 )
 LOCAL_WRITE = ToolAnnotations(
     read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False
+)
+LOCAL_READ = ToolAnnotations(
+    read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
 )
 LOCAL_CREATE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
@@ -115,6 +118,13 @@ class WorkoutFile(BaseModel):
         "structured workouts and the chosen targets."
     )
     stored_locally: str = "Local file only. Nothing is sent to Garmin."
+
+
+class ExerciseSearch(BaseModel):
+    exercises: list[exercises.Exercise]
+    total_matches: int
+    categories: list[str] | None = None
+    hint: str | None = None
 
 
 class ZoneReport(BaseModel):
@@ -481,6 +491,35 @@ def delete_body_measurement(
     return BodyLogChange(action="deleted" if removed else "not_found", entries_in_log=remaining)
 
 
+@server.tool(annotations=LOCAL_READ)
+def find_exercises(
+    query: Annotated[str, Field(max_length=80)] = "",
+    category: Annotated[str | None, Field(max_length=64)] = None,
+    limit: Annotated[int, Field(ge=1, le=50)] = 20,
+) -> ExerciseSearch:
+    """Search Garmin's strength exercise catalogue, which is in English, e.g. "goblet squat".
+
+    Every query word must appear in the category or exercise name. Omit both query and category
+    to list the categories. Pass the returned category and name as exercise_category and
+    exercise_name in create_workout_file; title is a readable label to show the athlete.
+    """
+    if category is not None:
+        category = exercises.normalize(category)
+        if category not in exercises.categories():
+            raise ToolError(
+                "invalid_input: Unknown category. Use one of: " + ", ".join(exercises.categories())
+            )
+    if not query.strip() and category is None:
+        return ExerciseSearch(
+            exercises=[], total_matches=0, categories=list(exercises.categories())
+        )
+    found, total = exercises.search(query, category, limit)
+    hint = None
+    if not found:
+        hint = "No match. Use English words, fewer words, or list a category's exercises."
+    return ExerciseSearch(exercises=found, total_matches=total, hint=hint)
+
+
 @server.tool(annotations=LOCAL_CREATE)
 def create_workout_file(
     name: WorkoutName,
@@ -500,6 +539,14 @@ def create_workout_file(
     cannot be nested. At most 50 FIT steps, each repeat block counting one extra. Targets are
     the coach's prescription, not Garmin estimates. Each call writes a new file; nothing is
     sent to Garmin.
+
+    Strength (sport strength): each exercise step needs exercise_category and exercise_name from
+    find_exercises and duration_type reps with duration_reps (1-100), time or open, plus an
+    optional weight_kg (0.5-500, rounded to 0.5; omit for bodyweight). Rest steps use intensity
+    rest with time or open. Strength allows open targets only and no distance steps. Model sets
+    as a repeat block, e.g. {"repeat": 4, "steps": [{"duration_type": "reps", "duration_reps": 8,
+    "exercise_category": "squat", "exercise_name": "goblet_squat", "weight_kg": 20},
+    {"intensity": "rest", "duration_type": "time", "duration_seconds": 90}]}.
     """
     try:
         workout = Workout(name=name, sport=sport, steps=steps)

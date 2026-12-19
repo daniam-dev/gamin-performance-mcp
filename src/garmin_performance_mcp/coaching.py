@@ -56,6 +56,12 @@ create_workout_file only after the athlete confirms, then explain the copy to GA
 Project heuristics: HR zones for easy and steady work, pace or power for short intervals, open
 steps or effort on trails, heat and hills; keep a warm-up and cool-down unless the athlete
 prefers otherwise, and pass on the tool's warnings.
+For strength sessions, pick exercises the athlete's equipment and experience allow and look
+each up with find_exercises; never guess Garmin names. Base loads on loads the athlete reports
+or on reps in reserve, leave the load empty when unknown and never invent a %1RM. Propose every
+exercise with reps or time, load, sets and rest before creating the file. Project heuristics:
+keep heavy lower-body work away from key runs and the day before a quality session, match
+strength_sessions_per_week, progress one variable at a time and ask about pain first.
 """
 
 GET_TO_KNOW_ME = """Let's get to know each other so you can coach me well. Run this as a short
@@ -110,6 +116,9 @@ summarized separately with the same summary method.
 Workout files are encoded, not evaluated: pace s/km becomes speed 1000/pace m/s, km/h becomes
 km/h / 3.6, and HR and power use FIT offsets. Target ranges are project typo guards; narrow
 bands, HR above the profile's known max and a missing warm-up or cool-down are warnings.
+Strength files carry catalogue exercises, reps or time and optional kg loads; no 1RM, volume
+load or intensity is computed. Warnings: over 35 sets, loaded sets over 30 reps, rest under
+60 s after a loaded set, no warm-up.
 See docs/sports-science.md for formulas and references.
 """
 
@@ -120,7 +129,8 @@ or raw payloads. The original FIT file is decoded locally for requested kilomete
 Garmin documents VO2max estimates outside the current tool scope.
 Readings from other scales can be saved in a local log that is never sent to Garmin.
 The Personal API cannot create workouts; create_workout_file writes a local FIT workout file
-that the athlete copies to the watch over USB.
+that the athlete copies to the watch over USB, including strength sessions built from Garmin's
+exercise catalogue (find_exercises).
 Dedicated recovery time and Training Readiness endpoints are undocumented in the public Swagger.
 See docs/garmin-capabilities.md for scope, limits and verification status.
 """

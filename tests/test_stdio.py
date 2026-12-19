@@ -83,6 +83,41 @@ def test_stdio_tools_resources_prompts_and_errors(monkeypatch, tmp_path, mode):
             assert rejected.is_error
             error_text = rejected.content[0].text
             assert "heart_rate range" in error_text and "149" not in error_text
+            assert tools["find_exercises"].annotations.read_only_hint
+            assert tools["find_exercises"].annotations.open_world_hint is False
+            found = await client.call_tool("find_exercises", {"query": "goblet squat"})
+            assert not found.is_error
+            squat = found.structured_content["exercises"][0]
+            assert (squat["category"], squat["name"]) == ("squat", "goblet_squat")
+            strength = await client.call_tool(
+                "create_workout_file",
+                {
+                    "name": "Fuerza A",
+                    "sport": "strength",
+                    "steps": [
+                        {
+                            "repeat": 3,
+                            "steps": [
+                                {
+                                    "duration_type": "reps",
+                                    "duration_reps": 8,
+                                    "exercise_category": squat["category"],
+                                    "exercise_name": squat["name"],
+                                    "weight_kg": 20,
+                                },
+                                {
+                                    "intensity": "rest",
+                                    "duration_type": "time",
+                                    "duration_seconds": 90,
+                                },
+                            ],
+                        }
+                    ],
+                },
+            )
+            assert not strength.is_error
+            assert strength.structured_content["totals"]["exercise_sets"] == 3
+            assert strength.structured_content["totals"]["reps"] == 24
             manual = await client.call_tool("get_body_composition", {"source": "athlete_entered"})
             assert not manual.is_error
             assert manual.structured_content["garmin"] is None

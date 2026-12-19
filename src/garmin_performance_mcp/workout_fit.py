@@ -24,9 +24,11 @@ from pydantic import (
     Discriminator,
     Field,
     Tag,
+    field_validator,
     model_validator,
 )
 
+from . import exercises
 from .config import ConfigError, config_dir, plain_text, write_private_file
 
 MAX_FIT_STEPS = 50
@@ -36,9 +38,20 @@ WORKOUT_DIR_NAME = "workouts"
 HR_OFFSET = 100
 POWER_OFFSET = 1000
 
-Sport = Literal["running", "cycling", "walking", "generic"]
+Sport = Literal["running", "cycling", "walking", "generic", "strength"]
 Intensity = Literal["warmup", "active", "recovery", "rest", "cooldown"]
-DurationType = Literal["time", "distance", "open"]
+DurationType = Literal["time", "distance", "reps", "open"]
+# FIT sport and sub-sport for each sport offered here.
+FIT_SPORTS: dict[str, tuple[str, str | None]] = {
+    "running": ("running", None),
+    "cycling": ("cycling", None),
+    "walking": ("walking", None),
+    "generic": ("generic", None),
+    "strength": ("training", "strength_training"),
+}
+MAX_REPS = 100
+MIN_WEIGHT_KG = 0.5
+MAX_WEIGHT_KG = 500.0
 TargetType = Literal["open", "heart_rate", "heart_rate_zone", "pace", "speed", "power", "cadence"]
 
 
@@ -77,11 +90,13 @@ SPORT_TARGETS: dict[str, frozenset[str]] = {
     "walking": frozenset({"open", "heart_rate", "heart_rate_zone", "pace", "cadence"}),
     "cycling": frozenset({"open", "heart_rate", "heart_rate_zone", "speed", "power", "cadence"}),
     "generic": frozenset({"open", "heart_rate", "heart_rate_zone"}),
+    "strength": frozenset({"open"}),
 }
 
 
 class WorkoutStep(BaseModel):
-    """One step. Durations: seconds for time, meters for distance, none for open (lap button)."""
+    """One step. Durations: seconds for time, meters for distance, a count for reps, none for
+    open (lap button). Strength steps name a Garmin exercise and may carry a load in kg."""
 
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
@@ -90,6 +105,22 @@ class WorkoutStep(BaseModel):
     duration_type: DurationType
     duration_seconds: int | None = Field(default=None, ge=10, le=6 * 3600)
     duration_meters: int | None = Field(default=None, ge=50, le=100_000)
+    duration_reps: int | None = Field(default=None, ge=1, le=MAX_REPS)
+    exercise_category: str | None = Field(default=None, max_length=64)
+    exercise_name: str | None = Field(default=None, max_length=96)
+    weight_kg: float | None = Field(
+        default=None,
+        ge=MIN_WEIGHT_KG,
+        le=MAX_WEIGHT_KG,
+        allow_inf_nan=False,
+        description="Load in kg, rounded to 0.5. Omit for bodyweight or an unknown load.",
+    )
+
+    @field_validator("exercise_category", "exercise_name")
+    @classmethod
+    def normalize_exercise(cls, value: str | None) -> str | None:
+        return None if value is None else exercises.normalize(value)
+
     target_type: TargetType = "open"
     target_low: float | None = Field(default=None, allow_inf_nan=False)
     target_high: float | None = Field(default=None, allow_inf_nan=False)
@@ -101,6 +132,22 @@ class WorkoutStep(BaseModel):
             raise ValueError("Give duration_seconds exactly when duration_type is time.")
         if (self.duration_type == "distance") != (self.duration_meters is not None):
             raise ValueError("Give duration_meters exactly when duration_type is distance.")
+        if (self.duration_type == "reps") != (self.duration_reps is not None):
+            raise ValueError("Give duration_reps exactly when duration_type is reps.")
+        if (self.exercise_category is None) != (self.exercise_name is None):
+            raise ValueError("Give exercise_category and exercise_name together.")
+        if self.exercise_category is not None and self.exercise_name is not None:
+            key = (self.exercise_category, self.exercise_name)
+            if key not in exercises.catalogue():
+                raise ValueError(
+                    "exercise_category and exercise_name are not a catalogue pair. Use the "
+                    "category and name exactly as find_exercises returns them."
+                )
+        elif self.weight_kg is not None:
+            raise ValueError("Give weight_kg only with an exercise.")
+        if self.weight_kg is not None:
+            # Half-kilogram steps match common plates and dumbbells.
+            self.weight_kg = max(MIN_WEIGHT_KG, round(self.weight_kg * 2) / 2)
         ranged = self.target_type in TARGET_LIMITS
         if ranged != (self.target_low is not None and self.target_high is not None):
             raise ValueError("Give target_low and target_high exactly for ranged targets.")
@@ -153,9 +200,20 @@ class Workout(BaseModel):
         if fit_step_count(self.steps) > MAX_FIT_STEPS:
             raise ValueError(f"Use at most {MAX_FIT_STEPS} steps, counting each repeat as one.")
         allowed = SPORT_TARGETS[self.sport]
-        for step in plain_steps(self.steps):
+        strength = self.sport == "strength"
+        for number, step in enumerate(plain_steps(self.steps), start=1):
             if step.target_type not in allowed:
-                raise ValueError(f"A {step.target_type} target is not available for {self.sport}.")
+                problem = f"a {step.target_type} target is not available for {self.sport}."
+            elif not strength and (step.exercise_name is not None or step.duration_type == "reps"):
+                problem = "exercises and reps are only available for sport strength."
+            elif strength and step.duration_type == "distance":
+                problem = "strength steps use reps, time or open durations."
+            elif strength and step.duration_type == "reps" and step.exercise_name is None:
+                problem = "give the exercise for a reps step."
+            else:
+                continue
+            # Numbered across repeat blocks in order, as the athlete reads the workout.
+            raise ValueError(f"Step {number}: {problem}")
         return self
 
 
@@ -175,25 +233,40 @@ class WorkoutTotals(BaseModel):
     timed_seconds: int
     distance_meters: int
     open_steps: int
+    exercise_sets: int
+    reps: int
     note: str = (
-        "Time and distance are summed separately and not converted into each other. "
-        "Open steps end with the lap button and are not counted."
+        "Time, distance and reps are summed separately and not converted into each other. "
+        "Open steps end with the lap button and are not counted. An exercise set is one "
+        "active exercise step, counted once per repeat."
     )
 
 
 def totals(workout: Workout) -> WorkoutTotals:
-    seconds = meters = opened = 0
+    seconds = meters = opened = sets = reps = 0
     for item in workout.steps:
         count, steps = (item.repeat, item.steps) if isinstance(item, RepeatBlock) else (1, [item])
         for step in steps:
             seconds += count * (step.duration_seconds or 0)
             meters += count * (step.duration_meters or 0)
             opened += count * (step.duration_type == "open")
-    return WorkoutTotals(timed_seconds=seconds, distance_meters=meters, open_steps=opened)
+            sets += count * (step.exercise_name is not None and step.intensity == "active")
+            reps += count * (step.duration_reps or 0)
+    return WorkoutTotals(
+        timed_seconds=seconds,
+        distance_meters=meters,
+        open_steps=opened,
+        exercise_sets=sets,
+        reps=reps,
+    )
 
 
 # Warn below these band widths; wrist heart rate and GPS pace are noisy. Project heuristic.
 NARROW_BANDS = {"heart_rate": 5.0, "pace": 10.0}
+# Strength sanity checks, all project heuristics.
+MAX_SESSION_SETS = 35
+MIN_LOADED_REST_S = 60
+MAX_LOADED_REPS = 30
 
 
 def warnings(workout: Workout, known_max_hr_bpm: int | None) -> list[str]:
@@ -220,8 +293,44 @@ def warnings(workout: Workout, known_max_hr_bpm: int | None) -> list[str]:
             )
     if steps and steps[0].intensity != "warmup":
         found.append("The workout does not start with a warm-up step.")
-    if steps and steps[-1].intensity != "cooldown":
+    if workout.sport == "strength":
+        found.extend(_strength_warnings(workout))
+    elif steps and steps[-1].intensity != "cooldown":
         found.append("The workout does not end with a cool-down step.")
+    return found
+
+
+def _strength_warnings(workout: Workout) -> list[str]:
+    found: list[str] = []
+    sets = totals(workout).exercise_sets
+    if sets > MAX_SESSION_SETS:
+        found.append(
+            f"The session has {sets} exercise sets, more than {MAX_SESSION_SETS}. Check the plan."
+        )
+    steps = plain_steps(workout.steps)
+    loaded_reps = any(
+        step.weight_kg is not None and (step.duration_reps or 0) > MAX_LOADED_REPS for step in steps
+    )
+    if loaded_reps:
+        found.append(f"A loaded set has more than {MAX_LOADED_REPS} reps. Check for a typo.")
+    # Expand repeats so rest between the last and first step of a block is checked too.
+    expanded = [
+        step
+        for item in workout.steps
+        for step in (item.steps * item.repeat if isinstance(item, RepeatBlock) else [item])
+    ]
+    short_rest = any(
+        step.weight_kg is not None
+        and following.intensity == "rest"
+        and following.duration_seconds is not None
+        and following.duration_seconds < MIN_LOADED_REST_S
+        for step, following in zip(expanded, expanded[1:], strict=False)
+    )
+    if short_rest:
+        found.append(
+            f"Rest after a loaded set is under {MIN_LOADED_REST_S} s; longer rest usually suits "
+            "strength work."
+        )
     return found
 
 
@@ -278,6 +387,16 @@ def _step_message(index: int, step: WorkoutStep) -> dict[str, Any]:
         message["duration_value"] = step.duration_seconds * 1000
     elif step.duration_meters is not None:
         message["duration_value"] = step.duration_meters * 100
+    elif step.duration_reps is not None:
+        message["duration_value"] = step.duration_reps
+    if step.exercise_category is not None and step.exercise_name is not None:
+        message["exercise_category"] = step.exercise_category
+        message["exercise_name"] = exercises.catalogue()[
+            (step.exercise_category, step.exercise_name)
+        ]
+        if step.weight_kg is not None:
+            message["exercise_weight"] = step.weight_kg
+            message["weight_display_unit"] = "kilogram"
     if step.name:
         message["wkt_step_name"] = step.name
     return message
@@ -314,15 +433,20 @@ def encode(workout: Workout, created: datetime) -> bytes:
             "time_created": created,
         }
     )
-    encoder.write_mesg(
-        {
-            "mesg_num": Profile["mesg_num"]["WORKOUT"],
-            "sport": workout.sport,
-            "num_valid_steps": len(messages),
-            "wkt_name": workout.name,
-        }
-    )
+    sport, sub_sport = FIT_SPORTS[workout.sport]
+    workout_message: dict[str, Any] = {
+        "mesg_num": Profile["mesg_num"]["WORKOUT"],
+        "sport": sport,
+        "num_valid_steps": len(messages),
+        "wkt_name": workout.name,
+    }
+    if sub_sport is not None:
+        workout_message["sub_sport"] = sub_sport
+    encoder.write_mesg(workout_message)
     for message in messages:
+        encoder.write_mesg(message)
+    titles = _exercise_titles(workout)
+    for message in titles:
         encoder.write_mesg(message)
     content = encoder.close()
     # Decode once so a file the SDK cannot read back is never saved.
@@ -330,6 +454,24 @@ def encode(workout: Workout, created: datetime) -> bytes:
     if errors or len(decoded.get("workout_step_mesgs", [])) != len(messages):
         raise ConfigError("The workout could not be encoded as a valid FIT file.")
     return content
+
+
+def _exercise_titles(workout: Workout) -> list[dict[str, Any]]:
+    # Watches may show only the rep count without an exercise_title for each exercise used.
+    seen: dict[tuple[str, str], None] = {}
+    for step in plain_steps(workout.steps):
+        if step.exercise_category is not None and step.exercise_name is not None:
+            seen.setdefault((step.exercise_category, step.exercise_name), None)
+    return [
+        {
+            "mesg_num": Profile["mesg_num"]["EXERCISE_TITLE"],
+            "message_index": index,
+            "exercise_category": category,
+            "exercise_name": exercises.catalogue()[(category, name)],
+            "wkt_step_name": exercises.title(name),
+        }
+        for index, (category, name) in enumerate(seen)
+    ]
 
 
 def display_folder(folder: Path) -> str:

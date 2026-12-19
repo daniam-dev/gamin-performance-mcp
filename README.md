@@ -123,7 +123,8 @@ Whether a client surfaces prompts or reads resources depends on that client. For
 | `get_body_composition` | Weight and smart-scale entries (BMI, body fat, body water, muscle and bone mass, visceral fat, metabolic age) for up to 364 dates, default 90. Garmin entries and readings saved from other scales get separate per-metric summaries. `source` selects `all`, `garmin` or `athlete_entered`; `athlete_entered` needs no key. |
 | `record_body_measurement` | Saves one reading from a scale that does not sync to Garmin in the local body log. A reading with the same date and time is replaced. Nothing is sent to Garmin. |
 | `delete_body_measurement` | Removes one saved reading by date and time from the local body log. |
-| `create_workout_file` | Saves a structured workout (warm-up, steps, repeats, cool-down with heart-rate, zone, pace, speed, power or cadence targets) as a FIT file to copy to the watch. Each call writes a new file. Nothing is sent to Garmin. |
+| `find_exercises` | Searches Garmin's strength exercise catalogue by English words and lists its categories. Requires no key. |
+| `create_workout_file` | Saves a structured workout as a FIT file to copy to the watch: runs, rides and walks with heart-rate, zone, pace, speed, power or cadence targets, or strength sessions with Garmin exercises, reps or time, load in kg, rest and sets. Each call writes a new file. Nothing is sent to Garmin. |
 
 Prompts are `get_to_know_me`, `analyze_latest_run`, `review_running_progress` and `recommend_today_training`. Resources are `garmin://coaching`, `garmin://methodology` and `garmin://capabilities`.
 
