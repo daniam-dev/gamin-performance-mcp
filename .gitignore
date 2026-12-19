@@ -10,6 +10,7 @@ __pycache__/
 .ruff_cache/
 dist/
 *.fit
+workouts/
 *.sqlite*
 .coverage
 .mypy_cache/

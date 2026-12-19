@@ -35,6 +35,54 @@ def test_stdio_tools_resources_prompts_and_errors(monkeypatch, tmp_path, mode):
             assert not recorded.is_error
             assert recorded.structured_content["action"] == "added"
             assert (tmp_path / "body-measurements.json").exists()
+            workout_tool = tools["create_workout_file"].annotations
+            assert not workout_tool.read_only_hint and not workout_tool.destructive_hint
+            assert workout_tool.idempotent_hint is False and workout_tool.open_world_hint is False
+            created = await client.call_tool(
+                "create_workout_file",
+                {
+                    "name": "Easy run",
+                    "sport": "running",
+                    "steps": [
+                        {"intensity": "warmup", "duration_type": "time", "duration_seconds": 600},
+                        {
+                            "repeat": 3,
+                            "steps": [
+                                {
+                                    "duration_type": "distance",
+                                    "duration_meters": 1000,
+                                    "target_type": "pace",
+                                    "target_low": 300,
+                                    "target_high": 320,
+                                }
+                            ],
+                        },
+                        {"intensity": "cooldown", "duration_type": "open"},
+                    ],
+                },
+            )
+            assert not created.is_error
+            assert created.structured_content["fit_steps"] == 4
+            assert (tmp_path / "workouts" / created.structured_content["file_name"]).exists()
+            rejected = await client.call_tool(
+                "create_workout_file",
+                {
+                    "name": "Bad",
+                    "sport": "running",
+                    "steps": [
+                        {
+                            "duration_type": "time",
+                            "duration_seconds": 600,
+                            "target_type": "heart_rate",
+                            "target_low": 150,
+                            "target_high": 149,
+                        }
+                    ],
+                },
+            )
+            assert rejected.is_error
+            error_text = rejected.content[0].text
+            assert "heart_rate range" in error_text and "149" not in error_text
             manual = await client.call_tool("get_body_composition", {"source": "athlete_entered"})
             assert not manual.is_error
             assert manual.structured_content["garmin"] is None

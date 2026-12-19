@@ -128,8 +128,14 @@ def profile_path() -> Path:
     return Path(configured).expanduser() if configured else config_dir() / "athlete.yaml"
 
 
-def write_private_file(path: Path, content: bytes, failure: str) -> None:
-    """Replace a local file atomically through a synced temporary file in the same directory."""
+def write_private_file(
+    path: Path, content: bytes, failure: str, *, exclusive: bool = False
+) -> None:
+    """Replace a local file atomically through a synced temporary file in the same directory.
+
+    With exclusive, publish only if the name is free and raise FileExistsError otherwise. A hard
+    link fails atomically on an existing name, even across processes.
+    """
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         handle, temporary = tempfile.mkstemp(prefix=f".{path.stem}-", dir=path.parent)
@@ -143,10 +149,16 @@ def write_private_file(path: Path, content: bytes, failure: str) -> None:
                 stream.write(content)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, path)
+            if exclusive:
+                os.link(temporary, path)
+                Path(temporary).unlink()
+            else:
+                os.replace(temporary, path)
         except BaseException:
             Path(temporary).unlink(missing_ok=True)
             raise
+    except FileExistsError:
+        raise
     except (OSError, RuntimeError):
         raise ConfigError(failure) from None
 

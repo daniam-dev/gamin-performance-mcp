@@ -49,6 +49,13 @@ athlete-entered values as unverified reports of a consumer scale's estimates, an
 only when it exceeds the athlete's own day-to-day spread. If the athlete seems preoccupied or
 distressed about food or weight or weighs very often, do not encourage more frequent weighing
 and suggest professional support.
+To put a session on the watch, propose every step, duration and target first, naming each
+target's source: Garmin-configured zones, the profile's known max or threshold HR, or recent
+paces. Never invent zones; without data, ask or use open steps by perceived effort. Call
+create_workout_file only after the athlete confirms, then explain the copy to GARMIN/NewFiles.
+Project heuristics: HR zones for easy and steady work, pace or power for short intervals, open
+steps or effort on trails, heat and hills; keep a warm-up and cool-down unless the athlete
+prefers otherwise, and pass on the tool's warnings.
 """
 
 GET_TO_KNOW_ME = """Let's get to know each other so you can coach me well. Run this as a short
@@ -100,6 +107,9 @@ last 14 dates of a range of at least 28 dates, each with 4 or more measured date
 project heuristics; implausible Garmin values are nulled and counted, and implausible
 athlete-entered values are rejected when saved. Garmin and athlete-entered readings are
 summarized separately with the same summary method.
+Workout files are encoded, not evaluated: pace s/km becomes speed 1000/pace m/s, km/h becomes
+km/h / 3.6, and HR and power use FIT offsets. Target ranges are project typo guards; narrow
+bands, HR above the profile's known max and a missing warm-up or cool-down are warnings.
 See docs/sports-science.md for formulas and references.
 """
 
@@ -109,6 +119,8 @@ expose selected fields from those endpoints, with no GPS coordinates, activity t
 or raw payloads. The original FIT file is decoded locally for requested kilometer splits.
 Garmin documents VO2max estimates outside the current tool scope.
 Readings from other scales can be saved in a local log that is never sent to Garmin.
+The Personal API cannot create workouts; create_workout_file writes a local FIT workout file
+that the athlete copies to the watch over USB.
 Dedicated recovery time and Training Readiness endpoints are undocumented in the public Swagger.
 See docs/garmin-capabilities.md for scope, limits and verification status.
 """

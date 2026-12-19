@@ -4,6 +4,7 @@
 
 - Official Personal API key exchange, automatic token renewal, bounded auth and GET requests.
 - Local stdio tools for activities, running progress, recovery, heart-rate zone settings and weight with smart-scale body composition, plus a local log for readings from scales that do not sync to Garmin.
+- Structured workouts saved as local FIT workout files that the athlete copies to the watch, because the Personal API cannot create workouts.
 - A Claude Code plugin marketplace and a generic MCP client configuration that install from a Git clone, with user configuration stored outside the code. Earlier packaging as a Codex plugin was replaced.
 - On-demand original FIT decoding for kilometer pace, heart rate and measurement coverage.
 - Coaching prompts, a methodology resource and a local athlete profile that the assistant fills during a get-to-know session (`get_to_know_me`) and saves with `save_athlete_profile`.
@@ -24,6 +25,8 @@ The weight and body composition route (`get_body_composition`, added on 2026-12-
 The local body log (`record_body_measurement`, `delete_body_measurement` and `get_body_composition` with `source`, added on 2026-12-18) is covered by synthetic tests and a Python SDK stdio test that saves an entry and reads it back (95 tests passed on 2026-12-18). Saving readings from a screenshot in Claude Desktop has not been tried yet.
 
 The get-to-know prompt and `save_athlete_profile` (added on 2026-12-18) are covered by synthetic tests and a Python SDK stdio test that saves a profile, merges it with an existing one and reads it back (104 tests passed on 2026-12-18). A full interview in Claude Desktop or Claude Code has not been run yet.
+
+Workout files (`create_workout_file`, added on 2026-12-19) are covered by synthetic tests that decode each file with Garmin's FIT SDK, and by a Python SDK stdio test that saves a workout and checks a rejected input (139 tests passed on 2026-12-19). The encoding follows Garmin's C# workout cookbook. No file has been copied to a watch yet, so device acceptance of each target type, the folded names and the repeat steps is unverified. The Personal API's lack of workout write routes was checked against the Swagger on 2026-12-19.
 
 The copy-paste install prompt in [install-with-ai.md](install-with-ai.md) (added on 2026-12-18) has not been run end to end by an assistant yet. Its commands were checked on Windows on 2026-12-18: `garmin-performance-mcp --help` runs from a clone, and the `claude mcp add` syntax matches the installed Claude Code CLI help.
 

@@ -17,7 +17,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field, ValidationError
 
-from . import body_log
+from . import body_log, workout_fit
 from .analytics import ZoneDistribution, comparison_notes, zone_distribution
 from .body_log import ManualBodyMeasurement, bounded
 from .coaching import CAPABILITIES, COACHING, GET_TO_KNOW_ME, METHODS
@@ -45,12 +45,16 @@ from .service import (
     recovery_review,
     running_review,
 )
+from .workout_fit import Sport, Workout, WorkoutItem, WorkoutName, WorkoutTotals
 
 READ_ONLY = ToolAnnotations(
     read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True
 )
 LOCAL_WRITE = ToolAnnotations(
     read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False
+)
+LOCAL_CREATE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
 )
 ActivityId = Annotated[int, Field(ge=1, le=2**63 - 1)]
 CalendarDate = Annotated[date, Field(ge=date(1970, 1, 1), le=date(2100, 12, 31))]
@@ -96,6 +100,23 @@ class BodyLogChange(BaseModel):
     stored_locally: str = "Local body log only. Nothing is sent to Garmin."
 
 
+class WorkoutFile(BaseModel):
+    file_name: str
+    folder: str
+    size_bytes: int
+    workout_name: str
+    sport: Sport
+    fit_steps: int
+    totals: WorkoutTotals
+    warnings: list[str]
+    how_to_use: str = (
+        "Connect the watch by USB and copy the file into GARMIN/NewFiles. After the watch "
+        "disconnects, the workout appears in its workout list. Check that the model supports "
+        "structured workouts and the chosen targets."
+    )
+    stored_locally: str = "Local file only. Nothing is sent to Garmin."
+
+
 class ZoneReport(BaseModel):
     source: str = ZONES_PATH
     retrieved_at_utc: datetime
@@ -120,10 +141,26 @@ class GarminMCPServer(MCPServer[State]):
             return await super().call_tool(name, arguments, context)
         except ToolError as exc:
             if isinstance(exc.__cause__, ValidationError):
-                raise ToolError(
-                    "invalid_input: Check the tool argument types and ranges."
-                ) from None
+                raise ToolError(f"invalid_input: {validation_reasons(exc.__cause__)}") from None
             raise
+
+
+def validation_reasons(exc: ValidationError, limit: int = 3) -> str:
+    """Name where and why validation failed, without echoing the rejected values."""
+    reasons = []
+    for error in exc.errors(include_input=False, include_url=False, include_context=False)[:limit]:
+        # Drop the SDK's argument wrapper and pydantic's validator and union-tag labels.
+        location = ".".join(
+            str(part)
+            for part in error["loc"]
+            if part not in {"args", "step", "repeat"} and "[" not in str(part)
+        )
+        message = str(error["msg"]).removeprefix("Value error, ")[:200]
+        reasons.append(f"{location}: {message}" if location else message)
+    more = len(exc.errors()) - limit
+    return "; ".join(reasons) + (f" (and {more} more)" if more > 0 else "") or (
+        "Check the tool argument types and ranges."
+    )
 
 
 server = GarminMCPServer("Garmin Performance MCP", instructions=COACHING, lifespan=lifespan)
@@ -442,6 +479,50 @@ def delete_body_measurement(
     except ConfigError as exc:
         raise ToolError(f"local_storage: {exc}") from None
     return BodyLogChange(action="deleted" if removed else "not_found", entries_in_log=remaining)
+
+
+@server.tool(annotations=LOCAL_CREATE)
+def create_workout_file(
+    name: WorkoutName,
+    sport: Sport,
+    steps: Annotated[list[WorkoutItem], Field(min_length=1, max_length=workout_fit.MAX_FIT_STEPS)],
+) -> WorkoutFile:
+    """Save a structured workout as a FIT file that the athlete copies to a Garmin watch.
+
+    Confirm every step with the athlete first. Each step needs duration_type: time with
+    duration_seconds (10-21600), distance with duration_meters (50-100000), or open (ends with
+    the lap button). target_type defaults to open. Ranged targets need target_low below
+    target_high: heart_rate 30-230 bpm (at least 3 apart), pace 150-1200 s/km (3), speed
+    1-100 km/h (0.5), power 1-2000 W (5), cadence 20-250 rpm or steps/min (2).
+    heart_rate_zone uses target_zone 1-5 from the zones on the watch. Running allows pace,
+    power and cadence but not speed; walking pace and cadence; cycling speed, power and
+    cadence; generic heart rate only. A repeat block ({repeat: 2-99, steps: 1-10 steps})
+    cannot be nested. At most 50 FIT steps, each repeat block counting one extra. Targets are
+    the coach's prescription, not Garmin estimates. Each call writes a new file; nothing is
+    sent to Garmin.
+    """
+    try:
+        workout = Workout(name=name, sport=sport, steps=steps)
+    except ValidationError as exc:
+        raise ToolError(f"invalid_input: {validation_reasons(exc)}") from None
+    try:
+        max_hr = athlete_context().training.known_max_hr_bpm
+    except ConfigError:
+        max_hr = None
+    try:
+        path, size = workout_fit.save(workout)
+    except ConfigError as exc:
+        raise ToolError(f"local_storage: {exc}") from None
+    return WorkoutFile(
+        file_name=path.name,
+        folder=workout_fit.display_folder(path.parent),
+        size_bytes=size,
+        workout_name=workout.name,
+        sport=workout.sport,
+        fit_steps=workout_fit.fit_step_count(workout.steps),
+        totals=workout_fit.totals(workout),
+        warnings=workout_fit.warnings(workout, max_hr),
+    )
 
 
 @server.tool(annotations=READ_ONLY)
