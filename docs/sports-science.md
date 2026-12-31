@@ -16,6 +16,29 @@ Use the FIT Record cumulative distance in meters. Interpolate each 1,000 m cross
 
 Mean pulse uses time-weighted linear interpolation between valid heart-rate readings from FIT Record messages. It uses pairs at most 15 wall-clock seconds apart that span no timer pause. Coverage is the share of the split's duration represented by those pairs. The average is withheld below 50% coverage. These thresholds are project choices. Heart rate recorded only in separate FIT HR messages is outside this calculation. A single recorded session with a usable distance origin and ordered timestamps is required. FIT recording intervals can be irregular. [Garmin FIT activity file](https://developer.garmin.com/fit/file-types/activity) · [Garmin timer examples](https://developer.garmin.com/fit/articles/cookbook/encoding_activity_files.html)
 
+## Running dynamics from FIT
+
+`get_activity_splits` averages the Record curves for cadence, step length, vertical oscillation, vertical ratio, ground contact time and balance, and power in each split. `recorded_metrics` averages them, plus speed, respiration and temperature, over the active time the splits cover and over its two equal halves. The mean is time-weighted by the same rules as pulse: pairs at most 15 s apart, no pause between them, and no value below 50% coverage. An interval with a missing or discarded reading at either end is not covered, so standing still does not enter the cadence or contact time averages. Walking breaks do. Zero power and zero speed are kept, so stops with the timer running lower those two averages. Garmin may average differently, so its summaries can differ. Each half reports its own coverage, and `metrics_without_usable_data` lists metrics that were absent, too sparse or outside the bounds below.
+
+FIT stores strides per minute on foot, so cadence in steps/min is `2 × (cadence + fractional_cadence)`; other sports get no cadence. Vertical oscillation and step length are converted from mm to cm. Garmin labels step length as stride length. Vertical ratio is Garmin's value, defined as vertical oscillation divided by step length. Net elevation change is the difference between the altitudes interpolated at the two split boundaries; a rolling kilometer can show zero.
+
+Readings outside these bounds are ignored. They catch sentinel values and unit errors and are not limits of good form: cadence 40–300 steps/min, step length 10–400 cm, vertical oscillation 0.5–40 cm, vertical ratio 1–50%, ground contact 50–1500 ms, balance 20–80%, power up to 5000 W, respiration 1–120 per min, temperature −60 to 80 °C, speed up to 50 m/s, altitude −500 to 9000 m and heart rate 1–300 bpm. The vertical ratio, balance, respiration and temperature bounds also apply to activity summaries. Watch temperature is affected by body heat.
+
+The server computes no form score and no good or bad threshold, because the evidence does not support one:
+
+| Metric | Association with running economy | Source |
+| --- | --- | --- |
+| Vertical oscillation | Moderate: smaller displacement with lower energy cost (r = 0.35) | [Van Hooren et al., 2024](https://doi.org/10.1007/s40279-024-01997-3), 51 studies, 1,115 runners |
+| Cadence | Weak: higher cadence with lower energy cost (r = −0.20) | Same meta-analysis |
+| Ground contact time | None found (r = −0.02) | Same meta-analysis |
+| Ground contact balance | Strong in 11 collegiate runners (r = 0.81). In 7 recreational runners, trying to correct it while running worsened economy. The first study used the absolute left-right difference; the server averages the signed percentage, where opposite shifts can cancel out. | [Joubert et al., 2020](https://pubmed.ncbi.nlm.nih.gov/32509121/) · [Dickerson et al., 2020](https://digitalcommons.wku.edu/ijesab/vol2/iss12/57) (conference abstract) |
+
+These are differences between runners and do not show that changing a metric improves one runner. That meta-analysis concludes that biomechanical variables explain 4–12% of the variance in economy when taken one at a time, which fits the significant associations and not contact time. A [2025 correction](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11985672/) fixes figure errors. In 21 experienced recreational runners outdoors, preferred cadence (165 steps/min) was slightly below the one with the lowest heart rate (171), a proxy for energy cost. Moving to it would lower median heart rate by about 0.5 bpm. [De Ruiter et al., 2020](https://doi.org/10.1080/17461391.2019.1626911)
+
+Sensors add error. In 50 recreational runners on a treadmill at 9 and 12 km/h, the Garmin HRM-Pro agreed well with 2D video but read higher vertical oscillation, and measurement systems differed from each other at 12 km/h. Compare runs recorded with the same sensor. [HRM-Pro validation, 2025](https://doi.org/10.3390/s25175407)
+
+Study figures in this section were checked against search excerpts of the abstracts on 2026-12-31, not the full texts.
+
 ## Intensity and load
 
 When Garmin provides all five reported zone durations and their sum is positive, divide each by their sum. Report the total classified seconds. Report a timer-based unclassified gap only if the classified total fits inside the timer duration. Check that the athlete used the same zone scheme before pooling sessions. Mean HR does not identify time in each zone. Session classification by workout goal and time-in-zone are different analytical methods. [Seiler and Kjerland](https://pubmed.ncbi.nlm.nih.gov/16430681/)

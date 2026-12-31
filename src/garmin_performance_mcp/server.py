@@ -295,7 +295,10 @@ async def get_activities(
 async def analyze_activity(
     ctx: Context, activity_id: ActivityId, user_cr10_effort: Rpe | None = None
 ) -> SessionAnalysis:
-    """Analyze one activity. Use the list tool for reported time in zones by date or subtype.
+    """Analyze one activity: pace, heart rate, power, running dynamics, respiration, stamina.
+
+    Use get_activity_splits for how these change during the run, and the list tool for reported
+    time in zones by date or subtype.
 
     Optionally supply the athlete's own whole-session CR10 effort for a session-RPE calculation.
     """
@@ -317,9 +320,15 @@ async def analyze_activity(
 
 @server.tool(annotations=READ_ONLY)
 async def get_activity_splits(ctx: Context, activity_id: ActivityId) -> KilometerSplits:
-    """Calculate kilometer splits from an activity's original Garmin FIT file.
+    """Read the recorded curves of an activity's original Garmin FIT file, by kilometer.
 
-    Returns pace, duration, observed heart rate and coverage, including the last partial kilometer.
+    Each split has pace, heart rate, net elevation change, power and running dynamics: cadence,
+    step length, vertical oscillation, vertical ratio, ground contact time and its balance.
+    recorded_metrics averages every curve over the run and its two halves, to see whether form
+    held. metrics_without_usable_data lists what the file
+    did not supply in usable form. Cadence is given
+    for running, walking and hiking only. The balance side is not stated in the file; use
+    ground_contact_balance_left_percent from analyze_activity.
     """
     client = client_for(ctx)
     try:
@@ -606,8 +615,13 @@ def get_to_know_me() -> str:
 @server.prompt()
 def analyze_latest_run() -> str:
     return (
-        "Find my latest Garmin run and analyze the session. Explain data coverage, "
-        "what went well and one thing to work on.\n\n" + COACHING
+        "Find my latest Garmin run and analyze the session. Call analyze_activity and "
+        "get_activity_splits, and read every metric recorded: pace, heart rate, elevation, "
+        "power, cadence, step length, vertical oscillation, vertical ratio, ground contact "
+        "time and balance, respiration, temperature and stamina. Compare my running dynamics "
+        "with my own earlier runs at a similar pace. Explain data coverage and what was not "
+        "recorded, what went well and one thing to work on, with the evidence for it and how "
+        "sure you are. If nothing needs changing, say so.\n\n" + COACHING
     )
 
 
