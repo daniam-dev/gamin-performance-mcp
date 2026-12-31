@@ -52,7 +52,7 @@ The server reports values and coverage and does not label them good or bad. Garm
 
 ## Install through the desktop app and update by commit (2026-12-31)
 
-The README used to start with uv, Git, a key file and a JSON file. It now starts with one prompt for the Code tab of the Claude desktop app, because Claude can install the tools and the plugin there and the athlete only creates the Garmin key. Manual paths follow for everyone else.
+The README used to start with uv, Git, a key file and a JSON file. It now starts with one prompt for the Code tab of the Claude desktop app, because Claude can install the tools and the plugin there and the athlete only creates the Garmin key. One generic path, a Git clone and one MCP settings entry, covers every other app, including the normal chat in Claude Desktop. Plugin buttons and terminal commands appear only in the page the assistant reads, as a fallback.
 
 `plugin.json` no longer sets `version`. With a fixed `0.1.0`, `claude plugin update` reported that the plugin was current and kept the old code. Without the field Claude Code uses the commit, so nobody has to remember a version bump. The cost is that every push to `main` is a release, so `main` must stay usable.
 
