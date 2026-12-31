@@ -30,9 +30,11 @@ Workout files (`create_workout_file`, added on 2026-12-19) are covered by synthe
 
 Running dynamics in activity summaries and `get_activity_splits` (added on 2026-12-31) are covered by synthetic tests only, including a FIT encoded and decoded with Garmin's SDK (211 tests passed on 2026-12-31). A live check must confirm that `verticalRatio` and `groundContactBalanceLeft` arrive as percentages, that FIT cadence doubles to Garmin Connect's steps/min, and which foot the FIT balance describes. Power from third-party developer fields is not read.
 
-The copy-paste install prompt in [install-with-ai.md](install-with-ai.md) (added on 2026-12-18) has not been run end to end by an assistant yet. Its commands were checked on Windows on 2026-12-18: `garmin-performance-mcp --help` runs from a clone, and the `claude mcp add` syntax matches the installed Claude Code CLI help.
+The copy-paste install prompt in [install-with-ai.md](install-with-ai.md) (added on 2026-12-18) was shortened on 2026-12-31 and has not been run end to end by an assistant yet. Its commands were checked on Windows on 2026-12-18: `garmin-performance-mcp --help` runs from a clone, and the `claude mcp add` syntax matches the installed Claude Code CLI help.
 
-Claude Code has not been verified yet. Pending checks: tool discovery and calls over the project `.mcp.json`, the athlete-profile flow, and a plugin install from a local path and from GitHub. `uvx --from git+https://…` fails against this repository because uv's Git cache cannot fetch SHA-256 repositories; a plain `git clone` followed by `uv run --project` works (checked on 2026-12-17 with uv 0.13.16 and Git 2.52 on Windows, without a key).
+On 2026-12-31, the Claude Code CLI 2.1.358 on Linux added the marketplace and installed the plugin from GitHub, and the installed copy started with `uv run --isolated` and reported `missing_key` without a key. Against a local mirror of the repository, `claude plugin update` ignored a new commit while `plugin.json` had a fixed version and installed each new commit once the field was removed.
+
+Still to check in Claude Code: tool calls over the plugin and the project `.mcp.json`, the athlete-profile flow, and the plugin on Windows and macOS, including the desktop app's plugin screens and auto-update. `uvx --from git+https://…` fails against this repository because uv's Git cache cannot fetch SHA-256 repositories; a plain `git clone` followed by `uv run --project` works (checked on 2026-12-17 with uv 0.13.16 and Git 2.52 on Windows, without a key).
 
 ## Deferred
 

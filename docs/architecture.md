@@ -21,7 +21,7 @@ The local process has no activity or wellness cache and ships no HTTP server. It
 
 Every path runs the same `garmin-performance-mcp` entry point over local `stdio` with `uv` and the pinned lock.
 
-- **Installed copy.** The Claude Code plugin (`.claude-plugin/`) and the generic client configuration both start the server from a Git clone with `uv run --project <clone> --locked --no-dev`. They set `GARMIN_CONFIG_DIR=~/.garmin-performance-mcp`, so the key and athlete profile live outside the code and survive updates.
+- **Installed copy.** The Claude Code plugin (`.claude-plugin/`) and the generic client configuration both start the server from a Git clone with `uv run --project <clone> --locked --no-dev`. They set `GARMIN_CONFIG_DIR=~/.garmin-performance-mcp`, so the key and athlete profile live outside the code and survive updates. The plugin manifest has no `version`, so Claude Code uses the commit and every push to `main` reaches users who update.
 - **Checkout.** The project `.mcp.json` and `.claude/launch.json` (MCP Inspector) run from the repository with `--env-file .env`. The key comes from the environment and the profile is the ignored `athlete.yaml` in the working directory.
 
 The plugin skill in `skills/garmin-training/` guides setup for installed copies. Project skills, rules and subagents for development live in `.claude/`.

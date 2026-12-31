@@ -99,19 +99,36 @@ def config_dir() -> Path:
     return Path(os.environ.get("GARMIN_CONFIG_DIR") or ".").expanduser()
 
 
+# Windows Notepad and macOS TextEdit add .txt, so both names work.
+KEY_FILES = ("garmin-api-key.txt", "garmin-api-key")
+
+
+def read_key_file(path: Path) -> str:
+    """Return the key in one file, or an empty string if the file is missing or empty."""
+    try:
+        with path.open("rb") as stream:
+            content = stream.read(4097)
+    except FileNotFoundError:
+        return ""
+    if len(content) > 4096:
+        raise ConfigError("The local Garmin key file exceeds 4 KiB.")
+    # Some editors start a UTF-8 file with a byte order mark.
+    return content.removeprefix(b"\xef\xbb\xbf").decode("ascii").strip()
+
+
 def api_key() -> SecretStr | None:
     key = os.environ.get("GARMIN_API_KEY", "").strip()
     if not key and os.environ.get("GARMIN_CONFIG_DIR"):
         try:
-            with (config_dir() / "garmin-api-key").open("rb") as stream:
-                content = stream.read(4097)
-            if len(content) > 4096:
-                raise ConfigError("The local Garmin key file exceeds 4 KiB.")
-            key = content.decode("ascii").strip()
-        except FileNotFoundError:
-            return None
+            keys = {read_key_file(config_dir() / name) for name in KEY_FILES} - {""}
         except (OSError, RuntimeError, ValueError):
             raise ConfigError("Check the local Garmin key file.") from None
+        if len(keys) > 1:
+            raise ConfigError(
+                "garmin-api-key.txt and garmin-api-key hold different keys. "
+                "Keep only the file with your current key."
+            )
+        key = keys.pop() if keys else ""
     if not key:
         return None
     if not key.isascii() or any(not 33 <= ord(char) <= 126 for char in key):
