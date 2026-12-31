@@ -4,114 +4,36 @@ Read Garmin activities and wellness data through a local MCP server. Python calc
 
 ## Install
 
-You need a computer with Windows or macOS, a Garmin Connect account and the [Claude desktop app](https://claude.com/download) with access to its **Code** tab. You do not need to know how to program. Using something else? See [Other ways to install](#other-ways-to-install).
+There are two ways: [with Claude](#with-claude), which does almost everything for you, and [with another AI app](#with-another-ai-app). Both run on your computer, so claude.ai in a browser and mobile apps cannot use the server.
 
-### 1. Let Claude do it
+### With Claude
 
-Open the **Code** tab in the Claude desktop app, start a local session in any folder and paste this:
+You need the [Claude desktop app](https://claude.com/download) with access to its **Code** tab, or Claude Code. You do not need to know how to program.
 
-```text
-Install Garmin Performance MCP on this computer for me. Follow the instructions in
-https://raw.githubusercontent.com/daniam-dev/gamin-performance-mcp/main/docs/install-with-ai.md
-Reply in my language, explain each step in plain words and ask before you install anything.
-Never ask for my Garmin key or read the file where I save it.
-```
+1. Open the **Code** tab, start a local session in any folder and paste this:
 
-Claude installs what is missing and asks for your approval at each step. Prefer to click through it yourself? Follow [Install with buttons](#install-with-buttons).
+   ```text
+   Install Garmin Performance MCP on this computer for me. Follow the instructions in
+   https://raw.githubusercontent.com/daniam-dev/gamin-performance-mcp/main/docs/install-with-ai.md
+   Reply in my language, explain each step in plain words and ask before you install anything.
+   Never ask for my Garmin key or read the file where I save it.
+   ```
 
-### 2. Save your Garmin key
+2. When Claude opens a file for your Garmin key, [create the key and save it there](#your-garmin-key).
+3. Close the app completely, open it again and [start talking](#start-talking).
 
-The key lets the server read your data. Only you should see it, so this step is yours. Claude opens the file for you; if it does not, see [Create the key file yourself](#create-the-key-file-yourself).
+### With another AI app
 
-1. Open [Garmin's key page](https://connect.garmin.com/app/settings/personalApiToken), sign in and create a key. Garmin shows it once.
-2. Paste it into the file `garmin-api-key.txt`, alone on one line, and save.
+This works in any app that can start local MCP servers, including the normal chat in Claude Desktop. If your AI can run commands, paste it the text above and add the name of your app. Otherwise:
 
-Never paste the key into a chat.
-
-### 3. Start talking
-
-Close the app completely and open it again, start a new session and ask in your own words. For example:
-
-- "How did my runs go over the last four weeks?"
-- "Give me the per-kilometer splits of my last run."
-- "Compare my last two easy runs."
-- "How is my recovery this week?"
-- "How have my weight and body fat changed over the last three months?"
-- "Save today's reading from my scale: 72.4 kg, 18.1 % body fat." You can also attach a screenshot of the scale app; Claude reads the values back for you to confirm before saving.
-
-For advice tied to your goals, start with a short get-to-know session: pick the `get_to_know_me` prompt if your client lists prompts, or just say "let's get to know each other" (see [Athlete profile](#athlete-profile)). If a tool reports an error, see [Privacy and troubleshooting](#privacy-and-troubleshooting).
-
-## Update
-
-Your key, profile and saved readings live in a separate folder, so an update never touches them. Every update ends the same way: **close the app completely and open it again.**
-
-| How you installed it | How to update |
-| --- | --- |
-| Plugin (steps above) | Say to Claude in the **Code** tab: "Update the Garmin Performance plugin." It runs the two commands below. |
-| Plugin, automatically | Type `/plugin` in a Claude Code session, open **Marketplaces**, choose `garmin-performance` and turn on auto-update. Claude Code leaves it off for marketplaces like this one. |
-| Copy of the code (Claude Desktop chat and other clients) | Run `git pull` in the folder, or ask an assistant that can run commands to do it. |
-
-```sh
-claude plugin marketplace update garmin-performance
-```
-
-```sh
-claude plugin update garmin-performance-mcp@garmin-performance
-```
-
-Updates come from the `main` branch. `claude plugin list` shows the installed version as a short code that changes with each update.
-
-## Other ways to install
-
-The server runs on your computer, so only apps that can start local programs can use it.
-
-| App | Works | How |
-| --- | --- | --- |
-| Claude desktop app, **Code** tab | Yes | [Steps above](#install) or [buttons](#install-with-buttons) |
-| Claude Code in a terminal or editor | Yes | [Steps above](#install) or [two commands](#claude-code-in-a-terminal) |
-| Claude desktop app, normal chat | Yes | [Claude Desktop chat](#claude-desktop-chat) |
-| Other MCP clients that start local servers | Usually | [Other MCP clients](#other-mcp-clients) |
-| claude.ai in a browser, mobile apps | No | They only connect to servers on the internet |
-
-All of them need [uv](https://docs.astral.sh/uv/getting-started/installation/), which runs the server and gets the right Python for you, and [Git](https://git-scm.com/downloads), which downloads the code. After installing them, restart the app so it can find them.
-
-### Install with buttons
-
-1. Install uv and Git from the links above.
-2. In the **Code** tab, open a local session, click **+** next to the message box and choose **Add plugins** (or **Plugins → Browse plugins**).
-3. In **Marketplaces**, add `daniam-dev/gamin-performance-mcp`.
-4. In **Plugins**, install `garmin-performance-mcp`.
-5. [Save your Garmin key](#2-save-your-garmin-key) and restart the app.
-
-[Claude Code's plugin guide](https://code.claude.com/docs/en/plugins/install) shows these screens.
-
-### Claude Code in a terminal
-
-```sh
-claude plugin marketplace add daniam-dev/gamin-performance-mcp
-```
-
-```sh
-claude plugin install garmin-performance-mcp@garmin-performance
-```
-
-Then [save your Garmin key](#2-save-your-garmin-key) and start a new session. To remove it, run `claude plugin uninstall garmin-performance-mcp@garmin-performance`.
-
-### Claude Desktop chat
-
-The normal chat does not use Claude Code plugins, so it needs a copy of the code and one settings entry. The prompt in step 1 also works for this: add "I want it in the normal chat too".
-
-<details>
-<summary>Do it by hand</summary>
-
-1. Download the code:
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), which runs the server, and [Git](https://git-scm.com/downloads), which downloads it.
+2. Download the code:
 
    ```sh
    git clone https://github.com/daniam-dev/gamin-performance-mcp
    ```
 
-2. Open **Settings → Developer → Edit Config**, which shows `claude_desktop_config.json`. If **Developer** is missing, turn it on from the window menu with **Help → Troubleshooting → Enable Developer Mode** and restart the app.
-3. Add the server under `mcpServers`, keeping what is already there. Replace the path with the full path of the folder you downloaded, written with forward slashes (`C:/Users/you/gamin-performance-mcp`).
+3. Add this to the MCP settings of your app. Replace the path with the full path of the downloaded folder, written with forward slashes (`C:/Users/you/gamin-performance-mcp`). If your app uses a form or another format, enter the same command, arguments and variable.
 
    ```json
    {
@@ -125,19 +47,18 @@ The normal chat does not use Claude Code plugins, so it needs a copy of the code
    }
    ```
 
-4. [Save your Garmin key](#2-save-your-garmin-key), quit the app completely, including from the system tray or menu bar, and open it again.
+   In Claude Desktop, open this file with **Settings → Developer → Edit Config**.
 
-If the server does not start because `uv` is not found, replace `"uv"` with its full path: the output of `(Get-Command uv).Source` in PowerShell or `which uv` on macOS.
+4. [Create your Garmin key](#your-garmin-key), close the app completely and open it again.
 
-</details>
+If the app cannot find `uv`, replace `"uv"` with its full path: the output of `(Get-Command uv).Source` in PowerShell or `which uv` on macOS.
 
-### Other MCP clients
+### Your Garmin key
 
-Download the code as above and give the client the same command, arguments and `GARMIN_CONFIG_DIR` variable. Most accept the same JSON. `uvx` with a `git+https` URL does not work, because this repository uses SHA-256 Git objects.
+The key lets the server read your data. Never paste it into a chat.
 
-### Create the key file yourself
-
-This creates the folder and opens the empty file. Paste the key, save and close.
+1. Open [Garmin's key page](https://connect.garmin.com/app/settings/personalApiToken), sign in and create a key. Garmin shows it once.
+2. Paste it into the file `garmin-api-key.txt`, alone on one line, and save. If the file is not open yet, one of these commands creates and opens it.
 
 Windows, in PowerShell (answer **Yes** if Notepad asks to create the file):
 
@@ -151,7 +72,37 @@ macOS, in Terminal:
 mkdir -p ~/.garmin-performance-mcp && touch ~/.garmin-performance-mcp/garmin-api-key.txt && open -e ~/.garmin-performance-mcp/garmin-api-key.txt
 ```
 
-A file named `garmin-api-key`, without `.txt`, also works. If both exist with different keys, keep only the one with your current key.
+### Start talking
+
+Start a new session and ask in your own words. For example:
+
+- "How did my runs go over the last four weeks?"
+- "Give me the per-kilometer splits of my last run."
+- "Compare my last two easy runs."
+- "How is my recovery this week?"
+- "How have my weight and body fat changed over the last three months?"
+- "Save today's reading from my scale: 72.4 kg, 18.1 % body fat." You can also attach a screenshot of the scale app; Claude reads the values back for you to confirm before saving.
+
+For advice tied to your goals, start with a short get-to-know session: pick the `get_to_know_me` prompt if your client lists prompts, or just say "let's get to know each other" (see [Athlete profile](#athlete-profile)). If a tool reports an error, see [Privacy and troubleshooting](#privacy-and-troubleshooting).
+
+## Update
+
+Your key, profile and saved readings live in a separate folder, so an update never touches them.
+
+- **With Claude:** say "Update the Garmin Performance plugin" in the **Code** tab. To forget about updates, type `/plugin`, open **Marketplaces**, choose `garmin-performance` and turn on auto-update.
+- **With another AI app:** run `git pull` in the downloaded folder.
+
+Then close the app completely and open it again. Updates come from the `main` branch.
+
+If Claude does not know how to update the plugin, these are the commands:
+
+```sh
+claude plugin marketplace update garmin-performance
+```
+
+```sh
+claude plugin update garmin-performance-mcp@garmin-performance
+```
 
 ## Run from a checkout
 

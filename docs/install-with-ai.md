@@ -1,6 +1,6 @@
 # Install with your AI assistant
 
-**If you want to install it:** copy the short prompt in the [README](https://github.com/daniam-dev/gamin-performance-mcp/blob/main/README.md#1-let-claude-do-it) into the **Code** tab of the Claude desktop app, or into Claude Code. If your assistant cannot open links, paste this whole page instead. An assistant that cannot run commands will give them to you one at a time.
+**If you want to install it:** copy the short prompt in the [README](https://github.com/daniam-dev/gamin-performance-mcp/blob/main/README.md#with-claude) into the **Code** tab of the Claude desktop app, or into Claude Code. If your assistant cannot open links, paste this whole page instead. An assistant that cannot run commands will give them to you one at a time.
 
 The rest of this page is written for the assistant.
 
@@ -20,23 +20,22 @@ Run `uv --version` and `git --version`. If one is missing, install it with the o
 
 ### 2. The server
 
-Ask where they want to talk to it, unless they already said. The Code tab and the normal chat are set up separately, and they can have both.
+There are two ways. Use the first for Claude Code and the Code tab of the Claude desktop app, and the second for every other app, including the normal chat in Claude Desktop. If you cannot tell which app they want to use, ask.
 
-**Claude Code, or the Code tab of the desktop app.** Install the plugin:
+**Claude Code or the Code tab.** Install the plugin:
 
 ```sh
 claude plugin marketplace add daniam-dev/gamin-performance-mcp
 claude plugin install garmin-performance-mcp@garmin-performance
 ```
 
-If the `claude` command does not exist, which can happen with only the desktop app, guide them through [Install with buttons](https://github.com/daniam-dev/gamin-performance-mcp/blob/main/README.md#install-with-buttons).
+If the `claude` command does not exist, which can happen with only the desktop app, guide them through the [plugin screens](https://code.claude.com/docs/en/plugins/install): click **+** next to the message box, choose **Add plugins** (or **Plugins → Browse plugins**), add `daniam-dev/gamin-performance-mcp` in **Marketplaces** and install `garmin-performance-mcp` in **Plugins**.
 
-**Claude Desktop, normal chat.**
+**Any other app that starts local MCP servers.**
 
 1. Clone `https://github.com/daniam-dev/gamin-performance-mcp` into a folder in their home directory and note its full path.
 2. Check that it runs: `uv run --project <folder> --locked --no-dev garmin-performance-mcp --help`. The first run downloads packages and can take a minute.
-3. Ask them to open **Settings → Developer → Edit Config**, which shows where `claude_desktop_config.json` is. If **Developer** is missing: **Help → Troubleshooting → Enable Developer Mode**, then restart the app. Usual places are `%APPDATA%\Claude\` on Windows and `~/Library/Application Support/Claude/` on macOS. The Microsoft Store version can keep it under `%LOCALAPPDATA%`.
-4. Add this inside `mcpServers`, creating that key if needed. Use full paths with forward slashes, and get the path of uv from `(Get-Command uv).Source` in PowerShell or `which uv` on macOS. Check that the file is still valid JSON.
+3. Add the server to the app's MCP settings, in the format that app uses. This is the common JSON form, inside `mcpServers`. Use full paths with forward slashes, and get the path of uv from `(Get-Command uv).Source` in PowerShell or `which uv` on macOS. Check that the file is still valid.
 
    ```json
    "garmin_performance": {
@@ -46,7 +45,7 @@ If the `claude` command does not exist, which can happen with only the desktop a
    }
    ```
 
-**Another client that starts local servers.** Use the same command, arguments and variable in its own format.
+   In Claude Desktop, **Settings → Developer → Edit Config** shows where `claude_desktop_config.json` is. If **Developer** is missing: **Help → Troubleshooting → Enable Developer Mode**, then restart the app.
 
 ### 3. The Garmin key
 
@@ -64,7 +63,7 @@ With a cloned folder you can test before the restart: set `GARMIN_CONFIG_DIR` to
 
 ### 5. Finish
 
-Tell them three things:
+Tell them:
 
 - Say "let's get to know each other" to set up a training profile, so the advice fits their goals.
 - To update later, say "Update the Garmin Performance plugin", or turn on auto-update for `garmin-performance` in `/plugin` → **Marketplaces**. With a cloned folder, run `git pull` in it. Then restart the app. See [Update](https://github.com/daniam-dev/gamin-performance-mcp/blob/main/README.md#update).
