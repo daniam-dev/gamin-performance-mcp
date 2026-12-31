@@ -13,16 +13,31 @@ from garmin_fit_sdk import Decoder, Stream
 from pydantic import BaseModel
 
 from .garmin import ACTIVITY_FILE_PATH
-from .models import number
+from .models import contact_balance, number, temperature, vertical_ratio
 
 MAX_FIT_BYTES = 8 * 1024 * 1024
 MAX_FIT_MESSAGES = 100_000
 MAX_DISTANCE_M = 500_000
-MAX_HR_GAP_SECONDS = 15
-MIN_HR_COVERAGE = 0.5
+MAX_SAMPLE_GAP_SECONDS = 15
+MIN_COVERAGE = 0.5
 MIN_PARTIAL_M = 50
 KM_M = 1_000
-TIMER_STOPS = {"stop", "stop_all", "stop_disable", "stop_disable_all"}
+# Tuples, because a malformed FIT can hold unhashable sports and event types.
+FOOT_SPORTS = ("running", "walking", "hiking")
+# Whole-activity metrics and their rounding. Heart rate stays per kilometer only.
+RECORDED_METRICS = {
+    "speed_m_s": 3,
+    "cadence_spm": 1,
+    "step_length_cm": 1,
+    "vertical_oscillation_cm": 2,
+    "vertical_ratio_percent": 2,
+    "ground_contact_ms": 1,
+    "ground_contact_balance_percent": 2,
+    "power_w": 1,
+    "respiration_per_min": 1,
+    "temperature_c": 1,
+}
+TIMER_STOPS = ("stop", "stop_all", "stop_disable", "stop_disable_all")
 
 
 class FitError(Exception):
@@ -39,6 +54,23 @@ class KilometerSplit(BaseModel):
     pace_s_km: float
     avg_hr_bpm: float | None
     hr_coverage_percent: float
+    avg_cadence_spm: float | None = None
+    avg_step_length_cm: float | None = None
+    avg_vertical_oscillation_cm: float | None = None
+    avg_vertical_ratio_percent: float | None = None
+    avg_ground_contact_ms: float | None = None
+    avg_ground_contact_balance_percent: float | None = None
+    avg_power_w: float | None = None
+    net_elevation_change_m: float | None = None
+
+
+class RecordedMetric(BaseModel):
+    average: float | None
+    first_half_average: float | None
+    second_half_average: float | None
+    coverage_percent: float
+    first_half_coverage_percent: float
+    second_half_coverage_percent: float
 
 
 class KilometerSplits(BaseModel):
@@ -49,6 +81,8 @@ class KilometerSplits(BaseModel):
     duration_basis: Literal["fit_timer", "fit_elapsed"]
     distance_m: float
     splits: list[KilometerSplit]
+    recorded_metrics: dict[str, RecordedMetric]
+    metrics_without_usable_data: list[str]
     limitations: list[str]
 
 
@@ -56,7 +90,17 @@ class KilometerSplits(BaseModel):
 class Record:
     timestamp: float
     distance_m: float | None
-    hr_bpm: float | None
+    values: dict[str, float]
+
+
+@dataclass(frozen=True)
+class Segment:
+    """Two adjacent records close enough to interpolate, with their active-clock times."""
+
+    left: Record
+    right: Record
+    start: float
+    end: float
 
 
 @dataclass(frozen=True)
@@ -135,7 +179,40 @@ def fit_time(value: Any) -> float | None:
     return None
 
 
-def timed_records(messages: list[dict[str, Any]]) -> list[Record]:
+def record_values(row: dict[str, Any], on_foot: bool) -> dict[str, float]:
+    """Project one FIT record into named units, dropping missing and implausible readings."""
+
+    def scaled(name: str, factor: float, minimum: float, maximum: float) -> float | None:
+        raw = number(row.get(name))
+        return number(raw * factor, minimum=minimum, maximum=maximum) if raw is not None else None
+
+    def either(name: str) -> Any:
+        enhanced = row.get(f"enhanced_{name}")
+        return enhanced if enhanced is not None else row.get(name)
+
+    cadence = None
+    if on_foot and (strides := number(row.get("cadence"))) is not None:
+        # FIT counts strides per minute on foot; two steps make one stride.
+        strides += number(row.get("fractional_cadence"), maximum=1) or 0
+        cadence = number(2 * strides, minimum=40, maximum=300)
+    values = {
+        "hr_bpm": number(row.get("heart_rate"), minimum=1, maximum=300),
+        "speed_m_s": number(either("speed"), maximum=50),
+        "cadence_spm": cadence,
+        "step_length_cm": scaled("step_length", 0.1, 10, 400),
+        "vertical_oscillation_cm": scaled("vertical_oscillation", 0.1, 0.5, 40),
+        "vertical_ratio_percent": vertical_ratio(row.get("vertical_ratio")),
+        "ground_contact_ms": number(row.get("stance_time"), minimum=50, maximum=1500),
+        "ground_contact_balance_percent": contact_balance(row.get("stance_time_balance")),
+        "power_w": number(row.get("power"), maximum=5000),
+        "respiration_per_min": number(either("respiration_rate"), minimum=1, maximum=120),
+        "temperature_c": temperature(row.get("temperature")),
+        "altitude_m": number(either("altitude"), minimum=-500, maximum=9000),
+    }
+    return {name: value for name, value in values.items() if value is not None}
+
+
+def timed_records(messages: list[dict[str, Any]], on_foot: bool) -> list[Record]:
     records: list[Record] = []
     for row in messages:
         timestamp = fit_time(row.get("timestamp"))
@@ -145,14 +222,14 @@ def timed_records(messages: list[dict[str, Any]]) -> list[Record]:
         if raw_distance is not None and raw_distance > MAX_DISTANCE_M:
             raise FitError("fit_too_large", "The FIT records more than 500 kilometers.")
         distance = round(raw_distance, 2) if raw_distance is not None else None
-        hr = number(row.get("heart_rate"), minimum=1, maximum=300)
+        values = record_values(row, on_foot)
         if records and timestamp < records[-1].timestamp:
             raise FitError("invalid_fit", "The FIT record timestamps run backwards.")
         if records and timestamp == records[-1].timestamp:
             previous = records.pop()
             distance = distance if distance is not None else previous.distance_m
-            hr = hr if hr is not None else previous.hr_bpm
-        records.append(Record(timestamp, distance, hr))
+            values = previous.values | values
+        records.append(Record(timestamp, distance, values))
     return records
 
 
@@ -167,7 +244,7 @@ def timer_from_events(
     duration = 0.0
     for event in events:
         kind = event.get("event_type")
-        if event.get("event") != "timer" or kind not in TIMER_STOPS | {"start"}:
+        if event.get("event") != "timer" or kind not in (*TIMER_STOPS, "start"):
             continue
         at = fit_time(event.get("timestamp"))
         if at is None or at < previous:
@@ -252,28 +329,88 @@ def split_edges(
     return times, distances, sparse, 0.0
 
 
-def heart_rate_by_split(
-    records: list[Record], timer: Timer, times: list[float]
-) -> list[tuple[float, float]]:
-    observed = [0.0] * (len(times) - 1)
-    integral = [0.0] * len(observed)
+def active_segments(records: list[Record], timer: Timer) -> list[Segment]:
+    segments = []
     for left, right in zip(records, records[1:], strict=False):
         wall_gap = right.timestamp - left.timestamp
-        if left.hr_bpm is None or right.hr_bpm is None or not 0 < wall_gap <= MAX_HR_GAP_SECONDS:
+        if not 0 < wall_gap <= MAX_SAMPLE_GAP_SECONDS:
             continue
         start, end = timer.at(left.timestamp), timer.at(right.timestamp)
-        if not math.isclose(end - start, wall_gap, abs_tol=0.001):
+        if end > start and math.isclose(end - start, wall_gap, abs_tol=0.001):
+            segments.append(Segment(left, right, start, end))
+    return segments
+
+
+def interval_means(
+    segments: list[Segment], times: list[float], metric: str
+) -> list[tuple[float | None, float]]:
+    """Return each interval's time-weighted mean, withheld at low coverage, and its coverage."""
+    observed = [0.0] * (len(times) - 1)
+    integral = [0.0] * len(observed)
+    for segment in segments:
+        before, after = segment.left.values.get(metric), segment.right.values.get(metric)
+        if before is None or after is None:
             continue
+        start, end = segment.start, segment.end
         index = max(0, bisect_right(times, start) - 1)
         while index < len(observed) and times[index] < end:
             lo, hi = max(start, times[index]), min(end, times[index + 1])
             if hi > lo:
                 fraction = ((lo + hi) / 2 - start) / (end - start)
-                mean_hr = left.hr_bpm + fraction * (right.hr_bpm - left.hr_bpm)
                 observed[index] += hi - lo
-                integral[index] += mean_hr * (hi - lo)
+                integral[index] += (before + fraction * (after - before)) * (hi - lo)
             index += 1
-    return list(zip(observed, integral, strict=True))
+    result: list[tuple[float | None, float]] = []
+    for index, (seconds, weighted) in enumerate(zip(observed, integral, strict=True)):
+        length = times[index + 1] - times[index]
+        coverage = min(1.0, seconds / length) if length > 0 else 0.0
+        result.append((weighted / seconds if coverage >= MIN_COVERAGE else None, coverage))
+    return result
+
+
+def altitudes_at(segments: list[Segment], times: list[float]) -> list[float | None]:
+    """Interpolate recorded altitude at each split boundary."""
+    usable = [
+        s for s in segments if "altitude_m" in s.left.values and "altitude_m" in s.right.values
+    ]
+    starts = [segment.start for segment in usable]
+    result: list[float | None] = []
+    for at in times:
+        index = bisect_right(starts, at) - 1
+        if index < 0 or at > usable[index].end + 0.001:
+            result.append(None)
+            continue
+        segment = usable[index]
+        fraction = min(1.0, (at - segment.start) / (segment.end - segment.start))
+        before, after = segment.left.values["altitude_m"], segment.right.values["altitude_m"]
+        result.append(before + fraction * (after - before))
+    return result
+
+
+def rounded(value: float | None, digits: int) -> float | None:
+    return round(value, digits) if value is not None else None
+
+
+def recorded_metrics(
+    segments: list[Segment], start: float, end: float
+) -> dict[str, RecordedMetric]:
+    """Average each recorded metric over the splits' active time and its two equal halves."""
+    recorded = {name for s in segments for name in s.left.values.keys() & s.right.values.keys()}
+    result = {}
+    for name, digits in RECORDED_METRICS.items():
+        if name not in recorded:
+            continue
+        [(average, coverage)] = interval_means(segments, [start, end], name)
+        first, second = interval_means(segments, [start, (start + end) / 2, end], name)
+        result[name] = RecordedMetric(
+            average=rounded(average, digits),
+            first_half_average=rounded(first[0], digits),
+            second_half_average=rounded(second[0], digits),
+            coverage_percent=round(100 * coverage, 1),
+            first_half_coverage_percent=round(100 * first[1], 1),
+            second_half_coverage_percent=round(100 * second[1], 1),
+        )
+    return result
 
 
 def kilometer_splits(
@@ -283,7 +420,9 @@ def kilometer_splits(
     if len(sessions) != 1:
         raise FitError("fit_ambiguous", "Kilometer splits require a FIT with one recorded session.")
     session = sessions[0]
-    records = timed_records(messages.get("record_mesgs", []))
+    records = timed_records(
+        messages.get("record_mesgs", []), on_foot=session.get("sport") in FOOT_SPORTS
+    )
     anchors = distance_anchors(records, fit_time(session.get("start_time")))
     first_at = anchors[0][0]
     last_at, distance = anchors[-1]
@@ -321,14 +460,26 @@ def kilometer_splits(
         limitations.append(
             "The last distance sample precedes the session end by more than 5 seconds."
         )
+    segments = active_segments(records, timer)
+    pulse = interval_means(segments, times, "hr_bpm")
+    split_metrics = {
+        name: interval_means(segments, times, name)
+        for name in RECORDED_METRICS
+        if f"avg_{name}" in KilometerSplit.model_fields
+    }
+    altitudes = altitudes_at(segments, times)
     splits = []
-    pulse = heart_rate_by_split(records, timer, times)
-    for index, (covered, weighted) in enumerate(pulse):
+    for index, (avg_hr, hr_coverage) in enumerate(pulse):
         length = distances[index + 1] - distances[index]
         seconds = times[index + 1] - times[index]
         if seconds <= 0:
             raise FitError("fit_insufficient", "The FIT does not support a timed kilometer split.")
-        coverage = min(1.0, covered / seconds)
+        before_m, after_m = altitudes[index], altitudes[index + 1]
+        climb = after_m - before_m if before_m is not None and after_m is not None else None
+        averages = {
+            f"avg_{name}": rounded(means[index][0], RECORDED_METRICS[name])
+            for name, means in split_metrics.items()
+        }
         splits.append(
             KilometerSplit(
                 kilometer=index + 1,
@@ -336,15 +487,20 @@ def kilometer_splits(
                 partial=length < KM_M,
                 duration_seconds=round(seconds, 1),
                 pace_s_km=round(KM_M * seconds / length, 1),
-                avg_hr_bpm=round(weighted / covered, 1) if coverage >= MIN_HR_COVERAGE else None,
-                hr_coverage_percent=round(100 * coverage, 1),
+                avg_hr_bpm=rounded(avg_hr, 1),
+                hr_coverage_percent=round(100 * hr_coverage, 1),
+                net_elevation_change_m=rounded(climb, 1),
+                **averages,
             )
         )
+    metrics = recorded_metrics(segments, times[0], times[-1])
     return KilometerSplits(
         activity_id=activity_id,
         retrieved_at_utc=retrieved_at_utc,
         duration_basis=basis,
         distance_m=distance,
         splits=splits,
+        recorded_metrics=metrics,
+        metrics_without_usable_data=[name for name in RECORDED_METRICS if name not in metrics],
         limitations=limitations,
     )

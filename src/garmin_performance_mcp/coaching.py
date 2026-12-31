@@ -13,6 +13,34 @@ cardiac drift.
 Use get_activity_splits for pace or pulse by kilometer. Present pace in minutes and seconds
 per kilometer. Explain the time basis and pulse coverage. Credit Garmin near results from its data.
 
+To evaluate a run, call analyze_activity and get_activity_splits and read every recorded metric,
+then report the few that matter. Name the metrics without usable data; ground contact balance
+needs a compatible chest strap or pod. Running dynamics change with speed, slope, surface, shoes,
+fatigue, body size and sensor. Judge them against the athlete's own runs at a similar pace and
+terrain, ideally three or more (project heuristic), never against a universal target such as 180
+steps per minute. Garmin's colours are percentiles of other runners, not evidence of a fault.
+Compare the two halves only when pace, slope and purpose were similar; intervals and progressive
+runs change form by design.
+Weigh each metric by its evidence. Lower vertical oscillation has a moderate association with
+better running economy and higher cadence a weak one; ground contact time has practically none.
+These are associations between runners, and the ones found explain only about 4-12% of the
+differences, so they do not prove that changing a metric makes this athlete faster. Vertical ratio
+is oscillation divided by step length, so do not count both as separate findings. Balance evidence
+is very limited: a correlation in 11 collegiate runners, and a conference abstract where 7
+recreational runners who tried to correct it mid-run worsened their economy. As project rules, do
+not ask the athlete to even it out consciously, and suggest a physiotherapist for a lasting shift
+from their usual value with pain or after an injury.
+Give advice in this form: what the data shows, how it compares with their own runs, what the
+research supports and how strongly, one change to try, and how to check it. Change one thing at a
+time. Strength work has small effects on running economy in controlled trials (heavy loads;
+plyometrics at 12 km/h or below); offer it first if experience and pain allow, without promising
+that it changes a form metric. Suggest a cadence
+increase only with a reason, such as a long step for their usual pace or a clinician's advice:
+about 5% above their own cadence at the same pace, in short bouts of easy running (project
+heuristics). Step-rate retraining lowers impact loading rate; a performance gain has not been
+shown. If form is stable and nothing hurts,
+say there is nothing to correct. Never call a value wrong, diagnose or predict injury from it.
+
 For daily training, consider recent volume and hard running, lower-body strength work, sleep,
 overnight HRV, soreness, subjective fatigue, goals and time available. One reading or a Garmin
 score is insufficient to prescribe intensity. If the evidence is limited, give a conservative
@@ -108,6 +136,11 @@ Kilometer splits use recorded FIT distance and interpolate crossings over the ac
 Pace uses elapsed time if timer events are unusable. Mean HR is time-weighted and withheld
 where coverage is below 50%. The final distance can be a partial kilometer; a remainder under
 50 m gets no split and is listed in the limitations.
+Running dynamics, power, speed, respiration and temperature use the same time-weighted mean and
+50% coverage rule. Cadence is 2 x FIT strides per minute; oscillation and step length are
+converted from mm to cm. Halves split the active time covered by the splits in two. Net elevation
+change is the altitude difference between split boundaries and hides rolling climbs. Readings
+outside data-cleaning bounds are ignored. No form score or good/bad threshold is computed.
 Body composition keeps the earliest reading of each date. Window medians compare the first and
 last 14 dates of a range of at least 28 dates, each with 4 or more measured dates. These are
 project heuristics; implausible Garmin values are nulled and counted, and implausible
@@ -125,7 +158,8 @@ See docs/sports-science.md for formulas and references.
 CAPABILITIES = """Garmin Personal API documents activity search/detail, sleep and overnight HRV,
 daily wellness, configured heart-rate zones and weight with scale body composition. The tools
 expose selected fields from those endpoints, with no GPS coordinates, activity titles, profiles
-or raw payloads. The original FIT file is decoded locally for requested kilometer splits.
+or raw payloads. The original FIT file is decoded locally for requested kilometer splits, with
+heart rate, power, elevation change and running dynamics when the watch or sensor recorded them.
 Garmin documents VO2max estimates outside the current tool scope.
 Readings from other scales can be saved in a local log that is never sent to Garmin.
 The Personal API cannot create workouts; create_workout_file writes a local FIT workout file

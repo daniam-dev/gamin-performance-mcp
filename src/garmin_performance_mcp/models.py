@@ -33,12 +33,30 @@ class Activity(BaseModel):
     avg_hr_bpm: float | None = None
     max_hr_bpm: float | None = None
     cadence_spm: float | None = None
+    max_cadence_spm: float | None = None
     elevation_gain_m: float | None = None
     elevation_loss_m: float | None = None
+    grade_adjusted_speed_garmin_m_s: float | None = None
     avg_power_w: float | None = None
+    max_power_w: float | None = None
+    normalized_power_w: float | None = None
     ground_contact_ms: float | None = None
+    ground_contact_balance_left_percent: float | None = None
     vertical_oscillation_cm: float | None = None
+    vertical_ratio_percent: float | None = None
     stride_length_cm: float | None = None
+    step_speed_loss_garmin_percent: float | None = None
+    impact_load_garmin_m: float | None = None
+    avg_respiration_per_min: float | None = None
+    max_respiration_per_min: float | None = None
+    avg_temperature_c: float | None = None
+    min_temperature_c: float | None = None
+    max_temperature_c: float | None = None
+    recovery_hr_bpm: float | None = None
+    stamina_start_garmin: float | None = None
+    stamina_end_garmin: float | None = None
+    stamina_minimum_garmin: float | None = None
+    body_battery_change_garmin: float | None = None
     training_load_garmin: float | None = None
     aerobic_training_effect_garmin: float | None = None
     anaerobic_training_effect_garmin: float | None = None
@@ -122,6 +140,18 @@ def number(value: Any, *, minimum: float = 0, maximum: float = 1e9) -> float | N
 
 def positive(value: Any) -> float | None:
     return number(value, minimum=1e-6)
+
+
+def vertical_ratio(value: Any) -> float | None:
+    return number(value, minimum=1, maximum=50)
+
+
+def contact_balance(value: Any) -> float | None:
+    return number(value, minimum=20, maximum=80)
+
+
+def temperature(value: Any) -> float | None:
+    return number(value, minimum=-60, maximum=80)
 
 
 def timestamp(value: Any) -> datetime | None:
@@ -257,16 +287,46 @@ def normalize_activity(
         cadence_spm=positive(
             summary.get("averageRunCadence" if detail else "averageRunningCadenceInStepsPerMinute")
         ),
+        max_cadence_spm=positive(
+            summary.get("maxRunCadence" if detail else "maxRunningCadenceInStepsPerMinute")
+        ),
         elevation_gain_m=number(summary.get("elevationGain")),
         elevation_loss_m=number(summary.get("elevationLoss")),
+        grade_adjusted_speed_garmin_m_s=positive(summary.get("avgGradeAdjustedSpeed")),
         avg_power_w=number(summary.get("averagePower" if detail else "avgPower")),
+        max_power_w=number(summary.get("maxPower")),
+        normalized_power_w=number(summary.get("normalizedPower" if detail else "normPower")),
         ground_contact_ms=positive(
             summary.get("groundContactTime" if detail else "avgGroundContactTime")
+        ),
+        # The list route's avgGroundContactBalance does not say which foot it describes.
+        ground_contact_balance_left_percent=(
+            contact_balance(summary.get("groundContactBalanceLeft")) if detail else None
         ),
         vertical_oscillation_cm=positive(
             summary.get("verticalOscillation" if detail else "avgVerticalOscillation")
         ),
+        vertical_ratio_percent=vertical_ratio(
+            summary.get("verticalRatio" if detail else "avgVerticalRatio")
+        ),
         stride_length_cm=positive(summary.get("strideLength" if detail else "avgStrideLength")),
+        step_speed_loss_garmin_percent=number(
+            summary.get("stepSpeedLossPercent" if detail else "avgStepSpeedLossPercent"),
+            maximum=100,
+        ),
+        impact_load_garmin_m=number(summary.get("impactLoad")),
+        avg_respiration_per_min=number(summary.get("avgRespirationRate"), minimum=1, maximum=120),
+        max_respiration_per_min=number(summary.get("maxRespirationRate"), minimum=1, maximum=120),
+        avg_temperature_c=temperature(summary.get("averageTemperature")),
+        min_temperature_c=temperature(summary.get("minTemperature")),
+        max_temperature_c=temperature(summary.get("maxTemperature")),
+        recovery_hr_bpm=number(summary.get("recoveryHeartRate"), minimum=1, maximum=300),
+        stamina_start_garmin=number(summary.get("beginPotentialStamina")),
+        stamina_end_garmin=number(summary.get("endPotentialStamina")),
+        stamina_minimum_garmin=number(summary.get("minAvailableStamina")),
+        body_battery_change_garmin=number(
+            summary.get("differenceBodyBattery"), minimum=-100, maximum=100
+        ),
         training_load_garmin=number(summary.get("activityTrainingLoad")),
         aerobic_training_effect_garmin=number(
             summary.get("trainingEffect" if detail else "aerobicTrainingEffect")

@@ -260,3 +260,142 @@ def test_download_declines_unexpected_http_compression_before_reading_body():
                 await client.download_activity_file(42)
 
     asyncio.run(run())
+
+
+DYNAMICS = {
+    "cadence": 85,
+    "fractional_cadence": 0.5,
+    "step_length": 1100,
+    "vertical_oscillation": 88,
+    "vertical_ratio": 8,
+    "stance_time": 240,
+    "stance_time_balance": 49.5,
+    "power": 250,
+}
+
+
+def dynamics_run(first=None, second=None, *, sport="running"):
+    """1,000 m at 5 m/s, sampled every 5 s; the second 100 s can carry other readings."""
+    messages = workout([(t, 5 * t, 150) for t in range(0, 201, 5)])
+    messages["session_mesgs"][0]["sport"] = sport
+    for index, row in enumerate(messages["record_mesgs"]):
+        row.update((first or DYNAMICS) if index <= 20 else (second or first or DYNAMICS))
+        row["enhanced_speed"] = 5.0
+        row["enhanced_altitude"] = 100 + index / 4
+    return messages
+
+
+def test_running_dynamics_are_converted_and_averaged_by_split():
+    result = kilometer_splits(dynamics_run(), 42, RETRIEVED)
+    [split] = result.splits
+    assert split.avg_cadence_spm == 171
+    assert split.avg_step_length_cm == 110
+    assert split.avg_vertical_oscillation_cm == 8.8
+    assert split.avg_vertical_ratio_percent == 8
+    assert split.avg_ground_contact_ms == 240
+    assert split.avg_ground_contact_balance_percent == 49.5
+    assert split.avg_power_w == 250
+    assert split.net_elevation_change_m == 10
+    assert result.recorded_metrics["speed_m_s"].average == 5
+    assert result.metrics_without_usable_data == ["respiration_per_min", "temperature_c"]
+
+
+def test_halves_show_a_change_in_running_dynamics():
+    later = DYNAMICS | {"stance_time": 260}
+    result = kilometer_splits(dynamics_run(second=later), 42, RETRIEVED)
+    contact = result.recorded_metrics["ground_contact_ms"]
+    assert contact.first_half_average == 240
+    # The 5 s between the two readings is interpolated: (250 x 5 + 260 x 95) / 100.
+    assert contact.second_half_average == 259.5
+    assert contact.average == 249.8
+    assert contact.coverage_percent == 100
+
+
+def test_missing_or_implausible_dynamics_are_withheld_not_imputed():
+    invalid = {"stance_time": 0, "vertical_ratio": 655.35, "cadence": 0, "power": 0}
+    result = kilometer_splits(dynamics_run(second=invalid), 42, RETRIEVED)
+    [split] = result.splits
+    # Valid readings cover 100 of 200 s, exactly the minimum.
+    assert split.avg_ground_contact_ms == 240 and split.avg_cadence_spm == 171
+    contact = result.recorded_metrics["ground_contact_ms"]
+    assert contact.coverage_percent == 50 and contact.second_half_average is None
+    assert (contact.first_half_coverage_percent, contact.second_half_coverage_percent) == (100, 0)
+    assert result.recorded_metrics["power_w"].second_half_average < 10
+
+    only_invalid = kilometer_splits(dynamics_run(invalid), 42, RETRIEVED)
+    assert only_invalid.splits[0].avg_ground_contact_ms is None
+    assert "ground_contact_ms" in only_invalid.metrics_without_usable_data
+    assert only_invalid.recorded_metrics["power_w"].average == 0
+
+
+def test_cadence_is_doubled_only_for_sports_on_foot():
+    assert kilometer_splits(dynamics_run(), 42, RETRIEVED).splits[0].avg_cadence_spm == 171
+    cycling = kilometer_splits(dynamics_run(sport="cycling"), 42, RETRIEVED)
+    assert cycling.splits[0].avg_cadence_spm is None
+    assert "cadence_spm" in cycling.metrics_without_usable_data
+
+
+def test_elevation_change_needs_altitude_at_both_split_boundaries():
+    messages = dynamics_run()
+    for row in messages["record_mesgs"][-3:]:
+        del row["enhanced_altitude"]
+    assert kilometer_splits(messages, 42, RETRIEVED).splits[0].net_elevation_change_m is None
+
+
+def test_final_stop_stays_outside_the_recorded_halves():
+    messages = dynamics_run()
+    for t in range(205, 401, 5):
+        messages["record_mesgs"].append(
+            {"timestamp": moment(t), "distance": 1000, "enhanced_speed": 0.0}
+        )
+    result = kilometer_splits(messages, 42, RETRIEVED)
+    assert result.recorded_metrics["speed_m_s"].second_half_average == 5
+    assert result.recorded_metrics["cadence_spm"].coverage_percent == 100
+
+
+def test_official_sdk_round_trip_keeps_running_dynamics_units():
+    messages = dynamics_run()
+    encoder = Encoder()
+    for group in ("file_id", "event", "record", "session"):
+        for message in messages[f"{group}_mesgs"]:
+            present = {name: value for name, value in message.items() if value is not None}
+            encoder.on_mesg(Profile["mesg_num"][group.upper()], present)
+    result = kilometer_splits(decode_activity(bytes(encoder.close())), 42, RETRIEVED)
+    [split] = result.splits
+    assert split.avg_cadence_spm == 171
+    assert split.avg_step_length_cm == 110
+    assert split.avg_vertical_oscillation_cm == 8.8
+    assert split.avg_vertical_ratio_percent == 8
+    assert split.avg_ground_contact_ms == 240
+    assert split.avg_ground_contact_balance_percent == 49.5
+    assert split.net_elevation_change_m == 10
+
+
+@pytest.mark.parametrize("sport", [None, 3, ["running", "cycling"], {"sport": "running"}])
+def test_missing_or_malformed_sport_omits_cadence_without_failing(sport):
+    result = kilometer_splits(dynamics_run(sport=sport), 42, RETRIEVED)
+    assert result.splits[0].avg_cadence_spm is None
+    assert result.splits[0].avg_ground_contact_ms == 240
+
+
+def test_near_duplicate_records_after_the_timer_stops_do_not_divide_by_zero():
+    messages = dynamics_run()
+    messages["event_mesgs"] = [
+        {"event": "timer", "event_type": "start", "timestamp": START},
+        {"event": "timer", "event_type": "stop_all", "timestamp": moment(200)},
+    ]
+    for t in (202, 202.0005):
+        messages["record_mesgs"].append(
+            {"timestamp": moment(t), "distance": 1000, "enhanced_altitude": 110}
+        )
+    result = kilometer_splits(messages, 42, RETRIEVED)
+    assert result.duration_basis == "fit_timer"
+    assert result.splits[0].net_elevation_change_m == 10
+
+
+def test_malformed_timer_event_type_is_ignored():
+    messages = dynamics_run()
+    messages["event_mesgs"] = [
+        {"event": "timer", "event_type": ["start", "start"], "timestamp": START}
+    ]
+    assert kilometer_splits(messages, 42, RETRIEVED).duration_basis == "fit_elapsed"

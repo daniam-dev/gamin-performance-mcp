@@ -184,6 +184,10 @@ def test_stdio_tools_resources_prompts_and_errors(monkeypatch, tmp_path, mode):
             }
             prompt = await client.get_prompt("analyze_latest_run")
             assert "latest Garmin run" in prompt.messages[0].content.text
+            assert "vertical ratio" in prompt.messages[0].content.text
+            splits_schema = str(tools["get_activity_splits"].output_schema)
+            assert "avg_vertical_ratio_percent" in splits_schema
+            assert "metrics_without_usable_data" in splits_schema
 
     asyncio.run(run())
 

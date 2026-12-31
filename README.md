@@ -114,8 +114,8 @@ Whether a client surfaces prompts or reads resources depends on that client. For
 | `get_athlete_context` | Local goals, target events, training, health considerations and preferences, initially empty. Requires no key. |
 | `save_athlete_profile` | Saves the profile sections the athlete gave or confirmed and leaves the rest unchanged. Requires no key. |
 | `get_activities` | Paginated summaries with reported HR-zone time when present. Set `running_only=false` for all sports. |
-| `analyze_activity` | Session metrics and pace, with optional session-RPE load using athlete-supplied CR10. |
-| `get_activity_splits` | Kilometer splits from the original FIT, including pace, heart rate, pulse coverage and the last partial kilometer. A final remainder under 50 m gets no split. |
+| `analyze_activity` | Session metrics and pace, including power, cadence, running dynamics (vertical oscillation, vertical ratio, ground contact time and balance, stride length), respiration, temperature and stamina when recorded, with optional session-RPE load using athlete-supplied CR10. |
+| `get_activity_splits` | Kilometer splits from the original FIT, including pace, heart rate, pulse coverage, net elevation change, power, running dynamics and the last partial kilometer. Also averages each recorded curve over the run and its two halves, and lists metrics without usable data. A final remainder under 50 m gets no split. |
 | `compare_activities` | Two to five sessions and flags for type, volume, climbing, mean HR and pauses. |
 | `get_running_review` | Weekly or monthly volume up to 366 dates, with an optional matched-HR comparison. |
 | `get_recovery_review` | Seven completed dates against the preceding 28 for sleep and overnight HRV, plus recent wellness. |
@@ -129,6 +129,7 @@ Whether a client surfaces prompts or reads resources depends on that client. For
 Prompts are `get_to_know_me`, `analyze_latest_run`, `review_running_progress` and `recommend_today_training`. Resources are `garmin://coaching`, `garmin://methodology` and `garmin://capabilities`.
 
 - «Analiza mi última carrera y dime qué podría mejorar».
+- «Revisa mi técnica en la última carrera: cadencia, oscilación, ratio vertical y contacto con el suelo».
 - «Dame los parciales de mi última carrera con ritmo y pulso por kilómetro».
 - «¿Voy más rápido a pulsaciones similares en rodajes de unos 8 km?».
 - «¿Qué entreno hoy si ayer hice fuerza de piernas?».
