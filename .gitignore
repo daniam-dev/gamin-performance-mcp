@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 athlete.yaml
+garmin-api-key*
 athlete.local.*
 .venv/
 __pycache__/

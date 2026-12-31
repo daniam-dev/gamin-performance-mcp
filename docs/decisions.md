@@ -49,3 +49,11 @@ Strength sessions were added the same day, because the athlete ranks them among 
 The athlete asked for every curve Garmin shows and for evidence-based advice on technique. `get_activity_splits` already downloads the original FIT, so it now averages those curves by kilometer and by half instead of adding a tool that would download the file again. The cost is a larger response. Raw samples stay out of it.
 
 The server reports values and coverage and does not label them good or bad. Garmin's colour gauges compare the athlete with other runners, and the [evidence](sports-science.md#running-dynamics-from-fit) supports no cut-off that applies to everyone. Interpretation is left to the coaching guidance, which compares the athlete with their own similar runs and asks for the strength of the evidence behind each suggestion.
+
+## Install through the desktop app and update by commit (2026-12-31)
+
+The README used to start with uv, Git, a key file and a JSON file. It now starts with one prompt for the Code tab of the Claude desktop app, because Claude can install the tools and the plugin there and the athlete only creates the Garmin key. Manual paths follow for everyone else.
+
+`plugin.json` no longer sets `version`. With a fixed `0.1.0`, `claude plugin update` reported that the plugin was current and kept the old code. Without the field Claude Code uses the commit, so nobody has to remember a version bump. The cost is that every push to `main` is a release, so `main` must stay usable.
+
+The key file can be `garmin-api-key.txt`, because Notepad adds that extension and Windows hides it. If both names hold different keys the server stops with an error instead of guessing which one is current.

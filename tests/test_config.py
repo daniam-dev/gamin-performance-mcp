@@ -116,3 +116,46 @@ def test_empty_athlete_yaml_yields_default_context(monkeypatch, tmp_path):
     context = athlete_context()
     assert context.athlete.timezone == "UTC"
     assert context.goals == []
+
+
+@pytest.mark.parametrize("name", ["garmin-api-key", "garmin-api-key.txt"])
+def test_key_file_is_read_with_or_without_txt_extension_and_byte_order_mark(
+    monkeypatch, tmp_path, name
+):
+    _clear_config_env(monkeypatch)
+    monkeypatch.setenv("GARMIN_CONFIG_DIR", str(tmp_path))
+    (tmp_path / name).write_bytes(b"\xef\xbb\xbfsynthetic-key\r\n")
+    assert api_key().get_secret_value() == "synthetic-key"
+
+
+def test_two_key_files_are_reported_instead_of_guessing(monkeypatch, tmp_path):
+    _clear_config_env(monkeypatch)
+    monkeypatch.setenv("GARMIN_CONFIG_DIR", str(tmp_path))
+    for name in ("garmin-api-key", "garmin-api-key.txt"):
+        (tmp_path / name).write_text(f"synthetic-{name}", encoding="utf-8")
+    with pytest.raises(ConfigError, match="hold different keys") as caught:
+        api_key()
+    assert "synthetic" not in str(caught.value)
+
+
+def test_empty_key_file_does_not_block_a_valid_key(monkeypatch, tmp_path):
+    _clear_config_env(monkeypatch)
+    monkeypatch.setenv("GARMIN_CONFIG_DIR", str(tmp_path))
+    (tmp_path / "garmin-api-key").write_text("synthetic-key", encoding="utf-8")
+    (tmp_path / "garmin-api-key.txt").touch()
+    assert api_key().get_secret_value() == "synthetic-key"
+
+
+def test_unreadable_key_path_is_reported_instead_of_missing(monkeypatch, tmp_path):
+    _clear_config_env(monkeypatch)
+    monkeypatch.setenv("GARMIN_CONFIG_DIR", str(tmp_path))
+    (tmp_path / "garmin-api-key.txt").mkdir()
+    with pytest.raises(ConfigError, match="Check the local Garmin key file"):
+        api_key()
+
+
+def test_empty_key_file_counts_as_missing(monkeypatch, tmp_path):
+    _clear_config_env(monkeypatch)
+    monkeypatch.setenv("GARMIN_CONFIG_DIR", str(tmp_path))
+    (tmp_path / "garmin-api-key.txt").touch()
+    assert api_key() is None

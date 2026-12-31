@@ -178,7 +178,12 @@ class GarminClient:
 
     async def _access_token(self, rejected: str | None = None) -> str:
         if self._key is None:
-            raise GarminError("missing_key", "Set GARMIN_API_KEY locally before requesting data.")
+            raise GarminError(
+                "missing_key",
+                "No Garmin key was found. The athlete must save it in garmin-api-key.txt in the "
+                "configuration folder (~/.garmin-performance-mcp for an installed copy), then "
+                "restart the client. Never ask for the key in chat.",
+            )
         async with self._lock:
             now = self._clock()
             if self._token and self._token != rejected and self._expires > now + 30:

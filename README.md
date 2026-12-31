@@ -2,52 +2,116 @@
 
 Read Garmin activities and wellness data through a local MCP server. Python calculates training volume, pace, comparable-effort trends and recovery baselines. Any MCP client that can start a local `stdio` server interprets the results with its own AI model. The server uses the official Garmin Personal API.
 
-## Supported clients
-
-The server runs on your computer and talks to the client over `stdio`, so only clients that start local processes can use it.
-
-| Client | Works | How |
-| --- | --- | --- |
-| Claude Code (terminal, desktop app Code tab, IDE extensions) | Yes | [Claude Code plugin](#claude-code-plugin), or open a session in a checkout |
-| Claude Desktop chat (Windows or macOS app) | Yes | [Claude Desktop chat](#claude-desktop-chat) |
-| Other MCP clients that start local servers | Usually | [Other MCP clients](#other-mcp-clients) |
-| claude.ai in a browser, Claude mobile apps | No | These only connect to remote MCP servers |
-
 ## Install
 
-**Fastest way:** copy the prompt in [Install with your AI assistant](docs/install-with-ai.md) into Claude Code or any AI chat. Claude Code runs the steps after you approve each command; a chat-only assistant explains them and gives you one command at a time. The manual steps follow.
+You need a computer with Windows or macOS, a Garmin Connect account and the [Claude desktop app](https://claude.com/download) with access to its **Code** tab. You do not need to know how to program. Using something else? See [Other ways to install](#other-ways-to-install).
 
-### 1. Prepare uv and the Garmin key
+### 1. Let Claude do it
 
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads). Run `uv --version` in a new terminal to check that the client will find `uv` on its `PATH`.
-2. Create your own [Garmin Personal API key](https://connect.garmin.com/app/settings/personalApiToken). Garmin displays it once.
-3. Create the directory `~/.garmin-performance-mcp` (on Windows, `%USERPROFILE%\.garmin-performance-mcp`; open `%USERPROFILE%` in File Explorer). In a local editor, save a file named `garmin-api-key` there containing only the key on one line.
+Open the **Code** tab in the Claude desktop app, start a local session in any folder and paste this:
 
-The athlete profile, `athlete.yaml`, is saved in the same directory, outside the installed code, so updates never touch it. After adding or replacing the key, restart the client or open a new chat.
+```text
+Install Garmin Performance MCP on this computer for me. Follow the instructions in
+https://raw.githubusercontent.com/daniam-dev/gamin-performance-mcp/main/docs/install-with-ai.md
+Reply in my language, explain each step in plain words and ask before you install anything.
+Never ask for my Garmin key or read the file where I save it.
+```
 
-### 2. Connect a client
+Claude installs what is missing and asks for your approval at each step. Prefer to click through it yourself? Follow [Install with buttons](#install-with-buttons).
 
-#### Claude Code plugin
+### 2. Save your Garmin key
 
-The repository is a Claude Code plugin marketplace. The plugin starts the server in every project and adds a setup skill.
+The key lets the server read your data. Only you should see it, so this step is yours. Claude opens the file for you; if it does not, see [Create the key file yourself](#create-the-key-file-yourself).
+
+1. Open [Garmin's key page](https://connect.garmin.com/app/settings/personalApiToken), sign in and create a key. Garmin shows it once.
+2. Paste it into the file `garmin-api-key.txt`, alone on one line, and save.
+
+Never paste the key into a chat.
+
+### 3. Start talking
+
+Close the app completely and open it again, start a new session and ask in your own words. For example:
+
+- "How did my runs go over the last four weeks?"
+- "Give me the per-kilometer splits of my last run."
+- "Compare my last two easy runs."
+- "How is my recovery this week?"
+- "How have my weight and body fat changed over the last three months?"
+- "Save today's reading from my scale: 72.4 kg, 18.1 % body fat." You can also attach a screenshot of the scale app; Claude reads the values back for you to confirm before saving.
+
+For advice tied to your goals, start with a short get-to-know session: pick the `get_to_know_me` prompt if your client lists prompts, or just say "let's get to know each other" (see [Athlete profile](#athlete-profile)). If a tool reports an error, see [Privacy and troubleshooting](#privacy-and-troubleshooting).
+
+## Update
+
+Your key, profile and saved readings live in a separate folder, so an update never touches them. Every update ends the same way: **close the app completely and open it again.**
+
+| How you installed it | How to update |
+| --- | --- |
+| Plugin (steps above) | Say to Claude in the **Code** tab: "Update the Garmin Performance plugin." It runs the two commands below. |
+| Plugin, automatically | Type `/plugin` in a Claude Code session, open **Marketplaces**, choose `garmin-performance` and turn on auto-update. Claude Code leaves it off for marketplaces like this one. |
+| Copy of the code (Claude Desktop chat and other clients) | Run `git pull` in the folder, or ask an assistant that can run commands to do it. |
+
+```sh
+claude plugin marketplace update garmin-performance
+```
+
+```sh
+claude plugin update garmin-performance-mcp@garmin-performance
+```
+
+Updates come from the `main` branch. `claude plugin list` shows the installed version as a short code that changes with each update.
+
+## Other ways to install
+
+The server runs on your computer, so only apps that can start local programs can use it.
+
+| App | Works | How |
+| --- | --- | --- |
+| Claude desktop app, **Code** tab | Yes | [Steps above](#install) or [buttons](#install-with-buttons) |
+| Claude Code in a terminal or editor | Yes | [Steps above](#install) or [two commands](#claude-code-in-a-terminal) |
+| Claude desktop app, normal chat | Yes | [Claude Desktop chat](#claude-desktop-chat) |
+| Other MCP clients that start local servers | Usually | [Other MCP clients](#other-mcp-clients) |
+| claude.ai in a browser, mobile apps | No | They only connect to servers on the internet |
+
+All of them need [uv](https://docs.astral.sh/uv/getting-started/installation/), which runs the server and gets the right Python for you, and [Git](https://git-scm.com/downloads), which downloads the code. After installing them, restart the app so it can find them.
+
+### Install with buttons
+
+1. Install uv and Git from the links above.
+2. In the **Code** tab, open a local session, click **+** next to the message box and choose **Add plugins** (or **Plugins → Browse plugins**).
+3. In **Marketplaces**, add `daniam-dev/gamin-performance-mcp`.
+4. In **Plugins**, install `garmin-performance-mcp`.
+5. [Save your Garmin key](#2-save-your-garmin-key) and restart the app.
+
+[Claude Code's plugin guide](https://code.claude.com/docs/en/plugins/install) shows these screens.
+
+### Claude Code in a terminal
 
 ```sh
 claude plugin marketplace add daniam-dev/gamin-performance-mcp
+```
+
+```sh
 claude plugin install garmin-performance-mcp@garmin-performance
 ```
 
-Claude Code clones `main`, so review the source before installing. To install from a local clone instead, pass its absolute path to `claude plugin marketplace add`. Refresh with `claude plugin marketplace update garmin-performance` and remove with `claude plugin uninstall garmin-performance-mcp`.
+Then [save your Garmin key](#2-save-your-garmin-key) and start a new session. To remove it, run `claude plugin uninstall garmin-performance-mcp@garmin-performance`.
 
-#### Claude Desktop chat
+### Claude Desktop chat
 
-1. Clone the repository:
+The normal chat does not use Claude Code plugins, so it needs a copy of the code and one settings entry. The prompt in step 1 also works for this: add "I want it in the normal chat too".
+
+<details>
+<summary>Do it by hand</summary>
+
+1. Download the code:
 
    ```sh
    git clone https://github.com/daniam-dev/gamin-performance-mcp
    ```
 
-2. In the Claude Desktop app, open **Settings → Developer → Edit Config**. This opens `claude_desktop_config.json`, usually in `%APPDATA%\Claude\` on Windows and `~/Library/Application Support/Claude/` on macOS. The Microsoft Store version can keep it under `%LOCALAPPDATA%` instead (one install tested on 2026-12-18 used `%LOCALAPPDATA%\Claude-Data\<package id>\`), so open it with the button rather than by path. If **Developer** is missing, enable it from the window menu with **Help → Troubleshooting → Enable Developer Mode** and restart the app.
-3. Add the server under `mcpServers`, replacing the path with the absolute path of your clone. In JSON, write Windows backslashes twice (`C:\\Users\\you\\gamin-performance-mcp`) or use forward slashes.
+2. Open **Settings → Developer → Edit Config**, which shows `claude_desktop_config.json`. If **Developer** is missing, turn it on from the window menu with **Help → Troubleshooting → Enable Developer Mode** and restart the app.
+3. Add the server under `mcpServers`, keeping what is already there. Replace the path with the full path of the folder you downloaded, written with forward slashes (`C:/Users/you/gamin-performance-mcp`).
 
    ```json
    {
@@ -61,28 +125,33 @@ Claude Code clones `main`, so review the source before installing. To install fr
    }
    ```
 
-4. Quit Claude Desktop completely, including from the system tray or menu bar, and open it again. The Garmin tools appear in the tools menu of a new chat.
+4. [Save your Garmin key](#2-save-your-garmin-key), quit the app completely, including from the system tray or menu bar, and open it again.
 
-If the server fails to start because `uv` is not found, set `"command"` to its absolute path: the output of `(Get-Command uv).Source` in PowerShell or `which uv` on macOS.
+If the server does not start because `uv` is not found, replace `"uv"` with its full path: the output of `(Get-Command uv).Source` in PowerShell or `which uv` on macOS.
 
-#### Other MCP clients
+</details>
 
-Clone the repository as above and give the client the same command, arguments and `GARMIN_CONFIG_DIR` environment variable. Most clients accept the JSON shape shown for Claude Desktop; clients that use TOML or a settings screen need the same values. Installing straight from a `git+https` URL with `uvx` does not work yet, because this repository uses SHA-256 Git objects.
+### Other MCP clients
 
-Update a clone with `git pull`, then restart the client.
+Download the code as above and give the client the same command, arguments and `GARMIN_CONFIG_DIR` variable. Most accept the same JSON. `uvx` with a `git+https` URL does not work, because this repository uses SHA-256 Git objects.
 
-### 3. Talk to it
+### Create the key file yourself
 
-Open a new chat or session and ask in your own words. The client picks the tools. For example:
+This creates the folder and opens the empty file. Paste the key, save and close.
 
-- "How did my runs go over the last four weeks?"
-- "Give me the per-kilometer splits of my last run."
-- "Compare my last two easy runs."
-- "How is my recovery this week?"
-- "How have my weight and body fat changed over the last three months?"
-- "Save today's reading from my scale: 72.4 kg, 18.1 % body fat." You can also attach a screenshot of the scale app; Claude reads the values back for you to confirm before saving.
+Windows, in PowerShell (answer **Yes** if Notepad asks to create the file):
 
-For advice tied to your goals, start with a short get-to-know session: pick the `get_to_know_me` prompt if your client lists prompts, or just say "let's get to know each other" (see [Athlete profile](#athlete-profile)). If a tool reports an error, see [Privacy and troubleshooting](#privacy-and-troubleshooting).
+```powershell
+mkdir -Force "$HOME\.garmin-performance-mcp"; notepad "$HOME\.garmin-performance-mcp\garmin-api-key.txt"
+```
+
+macOS, in Terminal:
+
+```sh
+mkdir -p ~/.garmin-performance-mcp && touch ~/.garmin-performance-mcp/garmin-api-key.txt && open -e ~/.garmin-performance-mcp/garmin-api-key.txt
+```
+
+A file named `garmin-api-key`, without `.txt`, also works. If both exist with different keys, keep only the one with your current key.
 
 ## Run from a checkout
 
@@ -149,7 +218,7 @@ All profile sections are optional.
 - `training` can contain `running_sessions_per_week` and `strength_sessions_per_week` as counts, `preferred_training_days` as a list, and `availability`, `experience`, `strength_experience` and `equipment` as text. Use `preferences` for constraints such as a minimum number of weekly sessions.
 - `athlete` can contain `timezone`, `preferred_language`, `units` and an optional `birth_year`. The defaults are UTC, Spanish and metric units. The timezone sets date defaults and fills missing activity-local time when Garmin supplies a UTC timestamp.
 
-For a manual setup, `GARMIN_CONFIG_DIR` selects a directory containing `garmin-api-key` and `athlete.yaml`. `GARMIN_API_KEY` supplied to the server takes precedence over the key file. `GARMIN_ATHLETE_FILE` selects an explicit profile path. To reuse a checkout profile in an installed copy, copy `athlete.yaml` into the home configuration directory through your local file manager.
+For a manual setup, `GARMIN_CONFIG_DIR` selects a directory containing `garmin-api-key.txt` (or `garmin-api-key`) and `athlete.yaml`. `GARMIN_API_KEY` supplied to the server takes precedence over the key file. `GARMIN_ATHLETE_FILE` selects an explicit profile path. To reuse a checkout profile in an installed copy, copy `athlete.yaml` into the home configuration directory through your local file manager.
 
 ### Readings from another scale
 
@@ -161,7 +230,8 @@ The server keeps the bearer token in memory and requests data on demand. It retu
 
 To remove local configuration, stop the server and remove the saved key and athlete profile from the configuration location you use. Unset any exported variables. Revoke the Garmin key in your account to invalidate associated tokens. Delete chat copies through the client if needed. The server has no local activity database. Remove `body-measurements.json` to delete readings you saved from another scale, and the `workouts` folder to delete saved workout files.
 
-- `missing_key` means the process has no key. Check `garmin-api-key` for an installed copy or the `GARMIN_API_KEY` environment variable for a checkout.
+- The Garmin tools do not appear: close the app completely and open it again. If they are still missing, check that `uv --version` works in a new terminal.
+- `missing_key` means the server found no key. Check that `garmin-api-key.txt` is in `~/.garmin-performance-mcp` (on Windows, `%USERPROFILE%\.garmin-performance-mcp`) and restart. In a checkout, check the `GARMIN_API_KEY` environment variable.
 - `key_rejected` can indicate an invalid, expired or revoked key. Check Garmin Connect and update the local configuration before restarting.
 - `rate_limit` means Garmin asked the process to slow down. Wait or retry with a narrower range.
 - If a date range is sparse, check device sync and whether the device records that metric. A missing measurement is returned as `null`.
